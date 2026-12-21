@@ -1,7 +1,7 @@
 /** Поведінка «як у великих магазинах»: галерея, швидка покупка, актуальний кошик, заголовки сторінок. */
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { saveCart, type CartItem } from '../lib/cart'
 import { backpack, backpackDetail, createdOrder, installFakeApi, thermos } from '../test/fakeApi'
 import { renderApp } from '../test/render'
@@ -249,5 +249,37 @@ describe('мініатюри галереї', () => {
     const srcs = [...container.querySelectorAll('.gallery img')].map((i) => i.getAttribute('src'))
     expect(srcs[0]).toBe('/media/a.webp')
     expect(srcs.slice(1)).toEqual(['/media/thumbs/a.webp', '/media/thumbs/b.webp'])
+  })
+})
+
+describe('липка кнопка покупки', () => {
+  it('зʼявляється, коли основна кнопка «Купити» пішла з екрана', async () => {
+    const { installFakeApi, backpackDetail } = await import('../test/fakeApi')
+    const { renderApp } = await import('../test/render')
+    const { screen, act, within } = await import('@testing-library/react')
+    const userEvent = (await import('@testing-library/user-event')).default
+    let notify: (entries: { isIntersecting: boolean }[]) => void = () => {}
+    class FakeIO {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+        notify = cb
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIO)
+    installFakeApi()
+    renderApp(`/product/${backpackDetail.slug}`)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('region', { name: 'Швидка покупка' })).not.toBeInTheDocument()
+
+    act(() => notify([{ isIntersecting: false }]))
+    const bar = screen.getByRole('region', { name: 'Швидка покупка' })
+    expect(within(bar).getAllByText(/₴/).length).toBeGreaterThan(0)
+    await userEvent.click(within(bar).getByRole('button', { name: 'Купити' }))
+    expect(within(bar).getByRole('link', { name: 'В кошику' })).toHaveAttribute('href', '/cart')
+
+    act(() => notify([{ isIntersecting: true }]))
+    expect(screen.queryByRole('region', { name: 'Швидка покупка' })).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 })

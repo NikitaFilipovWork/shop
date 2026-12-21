@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, useApi, type ProductDetail, type ProductListItem, type Variant } from '../api'
 import { useCart } from '../cart/CartContext'
@@ -47,6 +47,8 @@ function ProductView({ product }: { product: ProductDetail }) {
   const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
   const discount = discountPercent(variant.price, variant.old_price)
   const inCart = items.some((i) => i.variantId === variant.id)
+  const buyRef = useRef<HTMLDivElement>(null)
+  const buyHidden = useOutOfView(buyRef)
 
   const buy = () => {
     dispatch({
@@ -120,17 +122,19 @@ function ProductView({ product }: { product: ProductDetail }) {
 
           <StockLabel stock={variant.stock} />
 
-          {variant.in_stock && inCart ? (
-            <Link to="/cart" className="btn btn-buy btn-buy--done">
-              В кошику
-            </Link>
-          ) : variant.in_stock ? (
-            <button type="button" className="btn btn-buy" onClick={buy}>
-              Купити
-            </button>
-          ) : (
-            <p className="muted">Цього варіанта зараз немає. Оберіть інший колір або зазирніть пізніше.</p>
-          )}
+          <div ref={buyRef}>
+            {variant.in_stock && inCart ? (
+              <Link to="/cart" className="btn btn-buy btn-buy--done">
+                В кошику
+              </Link>
+            ) : variant.in_stock ? (
+              <button type="button" className="btn btn-buy" onClick={buy}>
+                Купити
+              </button>
+            ) : (
+              <p className="muted">Цього варіанта зараз немає. Оберіть інший колір або зазирніть пізніше.</p>
+            )}
+          </div>
           {added && (
             <p role="status" className="added">
               Додано в кошик. <Link to="/cart" className="link-strong">Перейти до кошика →</Link>
@@ -149,6 +153,23 @@ function ProductView({ product }: { product: ProductDetail }) {
       </div>
       <Benefits />
       <Related slug={product.slug} />
+      {buyHidden && variant.in_stock && (
+        <section className="sticky-buy" aria-label="Швидка покупка">
+          <div className="sticky-buy__info">
+            <span className="sticky-buy__name">{product.name}</span>
+            <Price price={variant.price} oldPrice={variant.old_price} />
+          </div>
+          {inCart ? (
+            <Link to="/cart" className="btn btn-buy btn-buy--done">
+              В кошику
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-buy" onClick={buy}>
+              Купити
+            </button>
+          )}
+        </section>
+      )}
     </div>
   )
 }
@@ -186,4 +207,16 @@ function Related({ slug }: { slug: string }) {
       <ProductGrid items={data.slice(0, 4)} />
     </section>
   )
+}
+
+/** true, коли елемент пішов з екрана (для липкої кнопки «Купити» на телефоні). */
+function useOutOfView(ref: RefObject<HTMLElement | null>): boolean {
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([entry]) => setHidden(!entry.isIntersecting))
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [ref])
+  return hidden
 }

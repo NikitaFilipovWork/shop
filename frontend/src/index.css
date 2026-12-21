@@ -1380,3 +1380,44 @@ a:hover {
   color: var(--sale);
   background: #fbeeee;
 }
+
+/* Липка панель «Купити» внизу екрана — лише на телефоні, коли основна кнопка пішла з екрана. */
+.sticky-buy {
+  display: none;
+}
+@media (max-width: 899px) {
+  .sticky-buy {
+    position: fixed;
+    z-index: 40;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 20px rgb(22 24 43 / 0.12);
+  }
+  .sticky-buy__info {
+    flex: 1;
+    min-width: 0;
+  }
+  .sticky-buy__name {
+    display: block;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+  }
+  .sticky-buy .btn {
+    flex: none;
+    min-width: 130px;
+  }
+  /* Щоб панель не закривала низ підвалу. */
+  body:has(.sticky-buy) {
+    padding-bottom: 84px;
+  }
+}
