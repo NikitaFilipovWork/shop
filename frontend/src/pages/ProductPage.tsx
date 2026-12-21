@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, useApi, type ProductDetail, type ProductListItem, type Variant } from '../api'
 import { useCart } from '../cart/CartContext'
 import { Benefits } from '../components/Benefits'
@@ -39,8 +39,11 @@ export function ProductPage() {
 
 function ProductView({ product }: { product: ProductDetail }) {
   const { items, dispatch } = useCart()
+  const [params, setParams] = useSearchParams()
   const firstAvailable = product.variants.find((v) => v.in_stock) ?? product.variants[0]
-  const [selectedId, setSelectedId] = useState(firstAvailable.id)
+  // ?variant= — посилання на конкретний колір (з реклами, фіда Google чи від друга).
+  const fromUrl = product.variants.find((v) => String(v.id) === params.get('variant'))
+  const [selectedId, setSelectedId] = useState((fromUrl ?? firstAvailable).id)
   const [added, setAdded] = useState(false)
   const variant = product.variants.find((v) => v.id === selectedId) ?? firstAvailable
   const name = variantNames(product.variants)
@@ -110,6 +113,7 @@ function ProductView({ product }: { product: ProductDetail }) {
                       onChange={() => {
                         setSelectedId(v.id)
                         setAdded(false)
+                        setParams({ variant: String(v.id) }, { replace: true })
                       }}
                     />
                     {v.color_hex && <span className="swatch" style={{ background: v.color_hex }} aria-hidden="true" />}

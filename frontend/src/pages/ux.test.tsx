@@ -283,3 +283,31 @@ describe('липка кнопка покупки', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('варіант в адресі', () => {
+  it('?variant= відкриває потрібний колір, вибір кольору оновлює адресу', async () => {
+    installFakeApi()
+    renderApp(`/product/${backpackDetail.slug}?variant=12`)
+    expect(await screen.findByRole('radio', { name: /Чорний/ })).toBeChecked()
+
+    await userEvent.click(screen.getByRole('radio', { name: /Синій/ }))
+    expect(screen.getByTestId('location')).toHaveTextContent(`/product/${backpackDetail.slug}?variant=11`)
+  })
+})
+
+describe('прокрутка', () => {
+  it('нова сторінка відкривається згори; зміна фільтра чи кольору — без стрибка', async () => {
+    const scroll = vi.fn()
+    vi.stubGlobal('scrollTo', scroll)
+    installFakeApi()
+    renderApp('/catalog')
+    await userEvent.click((await screen.findAllByRole('link', { name: /Рюкзак шкільний Kite/ }))[0])
+    await screen.findByRole('heading', { level: 1, name: /Рюкзак шкільний Kite/ })
+    expect(scroll).toHaveBeenCalledWith(0, 0)
+
+    scroll.mockClear()
+    await userEvent.click(screen.getByRole('radio', { name: /Чорний/ }))
+    expect(scroll).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})

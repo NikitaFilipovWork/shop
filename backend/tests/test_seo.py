@@ -144,3 +144,50 @@ async def test_query_flag_from_nginx(client, make_category):
     await make_category("Рюкзаки", "riukzaky")
     r = await client.get("/api/seo/head", params={"path": "/catalog/riukzaky", "q": "1"})
     assert '<meta name="robots" content="noindex">' in r.text
+
+
+async def test_google_merchant_feed(client, session, make_category, make_product):
+    """Фід для Google Merchant Center (безкоштовні оголошення в Google Покупках)."""
+    import xml.etree.ElementTree as ET
+
+    cat = await make_category("Рюкзаки", "riukzaky")
+    p = await make_product(
+        "Рюкзак Kite",
+        slug="kite",
+        category=cat,
+        brand="Kite",
+        description="Легкий & зручний",
+        variants=[
+            {"sku": "K-1", "barcode": "4820000000017", "color": "Синій", "price": D("2399"), "old_price": D("2899"), "stock": 3},
+            {"sku": "K-2", "barcode": "123", "color": "Чорний", "price": D("2399"), "stock": 0},
+        ],
+    )
+    session.add(ProductImage(product_id=p.id, url="/media/products/1/a.webp"))
+    await make_product("Прихований", slug="h", is_published=False)
+    await session.commit()
+
+    r = await client.get("/feed/google.xml")
+
+    assert r.status_code == 200
+    g = "{http://base.google.com/ns/1.0}"
+    items = ET.fromstring(r.content).findall("./channel/item")
+    assert len(items) == 2
+    blue, black = items
+    assert blue.findtext(f"{g}id") == str(p.variants[0].id)
+    assert blue.findtext(f"{g}item_group_id") == str(p.id)
+    assert blue.findtext(f"{g}title") == "Рюкзак Kite, Синій"
+    assert blue.findtext(f"{g}description") == "Легкий & зручний"
+    assert blue.findtext(f"{g}link") == f"https://shop.example.ua/product/kite?variant={p.variants[0].id}"
+    assert blue.findtext(f"{g}image_link") == "https://shop.example.ua/media/products/1/a.webp"
+    assert blue.findtext(f"{g}price") == "2899.00 UAH"
+    assert blue.findtext(f"{g}sale_price") == "2399.00 UAH"
+    assert blue.findtext(f"{g}availability") == "in_stock"
+    assert blue.findtext(f"{g}condition") == "new"
+    assert blue.findtext(f"{g}brand") == "Kite"
+    assert blue.findtext(f"{g}gtin") == "4820000000017"
+    assert blue.findtext(f"{g}mpn") == "K-1"
+    assert blue.findtext(f"{g}color") == "Синій"
+    assert black.findtext(f"{g}availability") == "out_of_stock"
+    assert black.findtext(f"{g}price") == "2399.00 UAH"
+    assert black.find(f"{g}sale_price") is None
+    assert black.find(f"{g}gtin") is None  # «123» — не справжній штрихкод

@@ -5,6 +5,7 @@ import { useCart } from '../cart/CartContext'
 import { SHOP } from '../config'
 import { formatPrice } from '../lib/format'
 import { loadMyOrders } from '../lib/myOrders'
+import { useScrollMemory } from '../lib/scroll'
 import { useDebounced } from '../lib/useDebounced'
 import { CartIcon, SearchIcon } from './icons'
 
@@ -114,6 +115,7 @@ export function Layout() {
   const { data: categories } = useCategories()
   useLocation() // перемальовуємо шапку при переході: після замовлення з'являється «Мої замовлення»
   const hasOrders = loadMyOrders().length > 0
+  useScrollMemory()
 
   return (
     <div className="page">

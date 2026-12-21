@@ -184,3 +184,67 @@ async def sitemap(session: Session) -> Response:
 async def robots() -> str:
     lines = ["User-agent: *"] + [f"Disallow: {p}" for p in ("/admin", "/api/", "/cart", "/checkout", "/order/", "/orders")]
     return "\n".join(lines + ["", f"Sitemap: {_abs('/sitemap.xml')}", ""])
+
+
+def valid_gtin(code: str | None) -> bool:
+    """Штрихкод EAN/UPC з правильною контрольною цифрою (внутрішні коди магазину Google не приймає)."""
+    if not code or not code.isdigit() or len(code) not in (8, 12, 13, 14):
+        return False
+    digits = [int(c) for c in code]
+    body = digits[:-1][::-1]
+    total = sum(d * (3 if i % 2 == 0 else 1) for i, d in enumerate(body))
+    return (10 - total % 10) % 10 == digits[-1]
+
+
+@root.get("/feed/google.xml")
+async def google_feed(session: Session) -> Response:
+    """Фід для Google Merchant Center: кожен варіант (колір) — окремий товар, згрупований за моделлю."""
+    from xml.sax.saxutils import escape as x
+
+    products = await session.scalars(
+        select(Product)
+        .where(Product.is_published.is_(True))
+        .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+        .order_by(Product.id)
+    )
+    items = []
+    for p in products:
+        for v in p.variants:
+            image = next((i for i in p.images if i.variant_id == v.id), p.images[0] if p.images else None)
+            title = p.name + (f", {v}" if len(p.variants) > 1 and str(v) else "")
+            fields = {
+                "id": str(v.id),
+                "item_group_id": str(p.id),
+                "title": title[:150],
+                "description": _cut(p.description, 5000) if p.description.strip() else title,
+                "link": _abs(f"/product/{p.slug}?variant={v.id}"),
+                "availability": "in_stock" if v.stock > 0 else "out_of_stock",
+                "condition": "new",
+            }
+            if image:
+                fields["image_link"] = _abs(image.url) if image.url.startswith("/") else image.url
+            if v.old_price and v.old_price > v.price:
+                fields["price"] = f"{v.old_price:.2f} UAH"
+                fields["sale_price"] = f"{v.price:.2f} UAH"
+            else:
+                fields["price"] = f"{v.price:.2f} UAH"
+            if p.brand:
+                fields["brand"] = p.brand
+            if valid_gtin(v.barcode):
+                fields["gtin"] = v.barcode
+            if v.sku:
+                fields["mpn"] = v.sku
+            if not (p.brand and (valid_gtin(v.barcode) or v.sku)):
+                fields["identifier_exists"] = "no"
+            if v.color:
+                fields["color"] = v.color
+            if p.category:
+                fields["product_type"] = p.category.name
+            items.append("<item>" + "".join(f"<g:{k}>{x(val)}</g:{k}>" for k, val in fields.items()) + "</item>")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>'
+        f"<title>{x(settings.shop_name)}</title><link>{x(_abs('/'))}</link>"
+        f"<description>{x(DESCRIPTION)}</description>" + "".join(items) + "</channel></rss>\n"
+    )
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
