@@ -150,9 +150,10 @@ a:hover {
   height: 46px;
   background: #fff;
   border-radius: 10px;
-  overflow: hidden;
 }
 .search input {
+  border-radius: 10px 0 0 10px;
+  background: transparent;
   flex: 1;
   min-width: 0;
   border: 0;
@@ -187,6 +188,63 @@ a:hover {
   color: #fff;
   font-weight: 600;
   font-size: 15px;
+}
+.search {
+  position: relative;
+}
+.search__suggest {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(22 24 43 / 0.18);
+  color: var(--deep);
+}
+.search__suggest li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.search__suggest li:hover,
+.search__suggest li.is-active {
+  background: var(--ground);
+}
+.search__thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--ground);
+  overflow: hidden;
+}
+.search__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+.search__name {
+  flex: 1;
+  min-width: 0;
+}
+.search__price {
+  white-space: nowrap;
+}
+.search__all {
+  justify-content: center;
+  font-weight: 600;
+  color: var(--deep);
 }
 .header__cart {
   margin-left: auto;

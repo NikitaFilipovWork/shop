@@ -88,3 +88,43 @@ describe('пошук у шапці', () => {
     expect(screen.getByRole('searchbox', { name: 'Пошук товарів' })).toHaveValue('')
   })
 })
+
+describe('підказки в пошуку', () => {
+  it('під час введення показує товари з цінами; клік веде на товар', async () => {
+    const api = installFakeApi()
+    renderApp('/')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Пошук товарів' }), 'тер')
+
+    const list = await screen.findByRole('listbox', { name: 'Підказки' })
+    const option = await within(list).findByRole('option', { name: /Термос 350 мл/ })
+    expect(option).toHaveTextContent('599 ₴')
+    expect(api.productCalls().some((u) => u.searchParams.get('q') === 'тер' && u.searchParams.get('page_size') === '6')).toBe(true)
+
+    await userEvent.click(option)
+    expect(location()).toBe('/product/termos-350')
+    expect(screen.queryByRole('listbox', { name: 'Підказки' })).not.toBeInTheDocument()
+  })
+
+  it('стрілки й Enter обирають підказку, Escape закриває', async () => {
+    installFakeApi()
+    renderApp('/')
+    const box = screen.getByRole('searchbox', { name: 'Пошук товарів' })
+    await userEvent.type(box, 'тер')
+    await screen.findByRole('listbox', { name: 'Підказки' })
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox', { name: 'Підказки' })).not.toBeInTheDocument()
+
+    await userEvent.type(box, 'м')
+    await screen.findByRole('listbox', { name: 'Підказки' })
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    expect(location()).toMatch(/^\/product\//)
+  })
+
+  it('Enter без вибору — звичайний пошук у каталозі', async () => {
+    installFakeApi()
+    renderApp('/')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Пошук товарів' }), 'термос{Enter}')
+    expect(location()).toBe('/catalog?q=термос')
+  })
+})
