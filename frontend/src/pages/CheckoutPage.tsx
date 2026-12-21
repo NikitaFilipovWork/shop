@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, postJson, type OrderCreated, type OrderRequest, type StockProblem } from '../api'
 import { useCart } from '../cart/CartContext'
 import { NovaPoshtaPicker, type NpChoice } from '../components/NovaPoshtaPicker'
-import { SHOP } from '../config'
+import { PAYMENT, SHOP } from '../config'
 import { formatPrice } from '../lib/format'
 import { normalizeUaPhone } from '../lib/phone'
 
@@ -133,9 +133,11 @@ export function CheckoutPage() {
             {errors.delivery && <p className="error">{errors.delivery}</p>}
           </fieldset>
 
-          <div className="panel form-section field">
-            <label htmlFor="comment">Коментар до замовлення</label>
-            <textarea id="comment" rows={3} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <div className="panel form-section">
+            <div className="field">
+              <label htmlFor="comment">Коментар до замовлення</label>
+              <textarea id="comment" rows={3} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
+            </div>
           </div>
         </div>
 
@@ -147,7 +149,7 @@ export function CheckoutPage() {
                 <span>
                   {i.name}
                   {i.variantLabel && <span className="muted"> · {i.variantLabel}</span>}
-                  <span className="muted"> × {i.qty}</span>
+                  <span className="muted">{'\u00a0×\u00a0'}{i.qty}</span>
                 </span>
                 <span>{formatPrice(i.price * i.qty)}</span>
               </li>
@@ -181,7 +183,7 @@ export function CheckoutPage() {
             {sending ? 'Надсилаємо…' : 'Підтвердити замовлення'}
           </button>
           <p className="muted small">
-            Далі — оплата карткою через LiqPay (Visa, Mastercard, Apple Pay, Google Pay). Підтверджуючи замовлення, ви
+            Далі — оплата карткою через {PAYMENT.name} (Visa, Mastercard, Apple Pay, Google Pay). Підтверджуючи замовлення, ви
             погоджуєтесь з <Link to="/offer">умовами оферти</Link>.
           </p>
         </aside>

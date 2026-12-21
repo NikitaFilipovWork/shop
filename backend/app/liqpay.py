@@ -38,5 +38,5 @@ def make_order_id(order_number: str) -> str:
     return f"{order_number}-{secrets.token_hex(3)}"
 
 
-def order_number_from(liqpay_order_id: str) -> str:
-    return liqpay_order_id.split("-", 1)[0]
+def order_number_from(reference: str) -> str:
+    return reference.split("-", 1)[0]

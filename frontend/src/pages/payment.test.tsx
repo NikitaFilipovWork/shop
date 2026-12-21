@@ -1,14 +1,21 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkoutForm, installFakeApi, orderView } from '../test/fakeApi'
+import { browser } from '../lib/payment'
+import { checkoutForm, checkoutRedirect, installFakeApi, orderView } from '../test/fakeApi'
 import { renderApp } from '../test/render'
 
 const ORDER = '/order/secret-token-123456789'
 let submitted: HTMLFormElement[] = []
+let visited: string[] = []
 
 beforeEach(() => {
   submitted = []
+  visited = []
+  // jsdom не переходить на інші сайти: запам'ятовуємо адресу, куди пішов би браузер.
+  vi.spyOn(browser, 'assign').mockImplementation((url: string) => {
+    visited.push(url)
+  })
   // jsdom не вміє переходити на інший сайт: просто запам'ятовуємо, яку форму відправили б.
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
     submitted.push(this)
@@ -22,8 +29,19 @@ afterEach(() => {
 const order = (over: Partial<typeof orderView>) => ({ ...orderView, ...over })
 
 describe('оплата замовлення', () => {
-  it('нове замовлення: кнопка «Оплатити» веде на LiqPay', async () => {
+  it('нове замовлення: кнопка «Оплатити» веде на сторінку оплати monobank', async () => {
     const api = installFakeApi()
+    renderApp(ORDER)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Оплатити 4\s798\s₴ карткою$/ }))
+
+    await waitFor(() => expect(visited).toEqual([checkoutRedirect.url]))
+    expect(api.paymentPosts()).toHaveLength(1)
+    expect(submitted).toHaveLength(0)
+  })
+
+  it('запасний варіант LiqPay: відправляємо підписану форму', async () => {
+    const api = installFakeApi((url) => (url.pathname.endsWith('/payment') ? { body: checkoutForm } : undefined))
     renderApp(ORDER)
 
     await userEvent.click(await screen.findByRole('button', { name: /^Оплатити 4\s798\s₴ карткою$/ }))
@@ -55,7 +73,18 @@ describe('оплата замовлення', () => {
 
     expect(await screen.findByText(/Оплата не пройшла/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
-    await waitFor(() => expect(submitted).toHaveLength(1))
+    await waitFor(() => expect(visited).toHaveLength(1))
+  })
+
+  it('рахунок прострочено: теж пропонуємо оплатити ще раз', async () => {
+    installFakeApi((url, req) =>
+      url.pathname.startsWith('/api/orders/') && req.method === 'GET' ? { body: order({ payment_status: 'expired' }) } : undefined,
+    )
+    renderApp(`${ORDER}?payment=1`)
+
+    expect(await screen.findByText(/Оплата не пройшла/)).toBeInTheDocument()
+    expect(screen.queryByText(/Перевіряємо оплату/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Спробувати ще раз' })).toBeInTheDocument()
   })
 
   it('онлайн-оплата вимкнена: повідомлення замість переходу', async () => {
@@ -66,9 +95,20 @@ describe('оплата замовлення', () => {
 
     expect(await screen.findByText(/Онлайн-оплата тимчасово недоступна/)).toBeInTheDocument()
     expect(submitted).toHaveLength(0)
+    expect(visited).toHaveLength(0)
   })
 
-  it('повернення з LiqPay: чекаємо підтвердження, поки статус не зміниться', async () => {
+  it('платіжний сервіс не відповів: просимо спробувати ще раз', async () => {
+    installFakeApi((url) => (url.pathname.endsWith('/payment') ? { status: 502, body: { detail: 'x' } } : undefined))
+    renderApp(ORDER)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Оплатити/ }))
+
+    expect(await screen.findByText(/Платіжний сервіс не відповідає/)).toBeInTheDocument()
+    expect(visited).toHaveLength(0)
+  })
+
+  it('повернення зі сторінки оплати: чекаємо підтвердження, поки статус не зміниться', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let current = order({ payment_status: 'created' })
     const api = installFakeApi((url, req) =>
@@ -86,7 +126,7 @@ describe('оплата замовлення', () => {
     expect(api.orderGets().length).toBeGreaterThanOrEqual(2)
   })
 
-  it('повернення з LiqPay без підтвердження: через деякий час знову пропонуємо оплатити', async () => {
+  it('повернення зі сторінки оплати без підтвердження: через деякий час знову пропонуємо оплатити', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     installFakeApi((url, req) =>
       url.pathname === '/api/orders/secret-token-123456789' && req.method === 'GET' ? { body: order({ payment_status: 'created' }) } : undefined,

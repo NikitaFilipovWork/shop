@@ -4,7 +4,7 @@ import { saveCart } from '../lib/cart'
 import { installFakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/render'
 
-// Сторінки, без яких LiqPay не підключає магазин.
+// Сторінки, без яких банк не підключає інтернет-еквайринг.
 const PAGES = [
   ['/delivery', 'Доставка і оплата'],
   ['/returns', 'Обмін і повернення'],
@@ -29,13 +29,14 @@ describe('інформаційні сторінки', () => {
     }
   })
 
-  it('доставка і оплата: Нова Пошта, самовивіз, LiqPay', async () => {
+  it('доставка і оплата: Нова Пошта, самовивіз, monobank', async () => {
     installFakeApi()
     renderApp('/delivery')
     await screen.findByRole('heading', { level: 1, name: 'Доставка і оплата' })
     expect(screen.getAllByText(/Нова Пошта/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Самовивіз/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/LiqPay/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/monobank/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/LiqPay/)).not.toBeInTheDocument()
   })
 
   it('оформлення замовлення посилається на оферту', async () => {

@@ -3,7 +3,13 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.catalog import Money
 
@@ -96,6 +102,16 @@ class StockProblem(BaseModel):
 
 
 class CheckoutFormOut(BaseModel):
+    """LiqPay: фронтенд відправляє форму POST-ом на action."""
+
+    kind: Literal["form"] = "form"
     action: str
     data: str
     signature: str
+
+
+class CheckoutRedirectOut(BaseModel):
+    """monobank: фронтенд перенаправляє покупця на url."""
+
+    kind: Literal["redirect"] = "redirect"
+    url: str

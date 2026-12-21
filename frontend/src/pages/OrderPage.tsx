@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, getJson, type OrderView } from '../api'
-import { SHOP } from '../config'
+import { PAYMENT, SHOP } from '../config'
 import { formatPrice } from '../lib/format'
-import { payOrder } from '../lib/liqpay'
+import { payOrder } from '../lib/payment'
 
 const STATUS: Record<string, string> = {
   new: 'Очікує оплати',
@@ -14,15 +14,16 @@ const STATUS: Record<string, string> = {
   cancelled: 'Скасовано',
 }
 
-const FAILED = new Set(['failure', 'error'])
-/** Після повернення з LiqPay перевіряємо статус кожні 2,5 с, поки не мине 30 с. */
+/** Оплата не вдалася (failure, error) або рахунок monobank прострочено (expired). */
+const FAILED = new Set(['failure', 'error', 'expired'])
+/** Після повернення зі сторінки оплати перевіряємо статус кожні 2,5 с, поки не мине 30 с. */
 const POLL_MS = 2500
 const POLL_TRIES = 12
 
 export function OrderPage() {
   const { token = '' } = useParams()
   const [search] = useSearchParams()
-  const returnedFromLiqPay = search.get('payment') === '1'
+  const returnedFromPayment = search.get('payment') === '1'
 
   const [order, setOrder] = useState<OrderView | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -54,9 +55,9 @@ export function OrderPage() {
     return () => ctrl.abort()
   }, [load])
 
-  // LiqPay повертає покупця раніше, ніж нам приходить підтвердження: трохи чекаємо.
+  // Платіжний сервіс повертає покупця раніше, ніж нам приходить підтвердження: трохи чекаємо.
   const waiting =
-    returnedFromLiqPay &&
+    returnedFromPayment &&
     order !== null &&
     order.status === 'new' &&
     !FAILED.has(order.payment_status ?? '') &&
@@ -76,6 +77,8 @@ export function OrderPage() {
       setPaying(false)
       if (e instanceof ApiError && e.status === 503)
         setPayError(`Онлайн-оплата тимчасово недоступна. Зателефонуйте нам: ${SHOP.phone}`)
+      else if (e instanceof ApiError && e.status === 502)
+        setPayError('Платіжний сервіс не відповідає. Спробуйте ще раз за хвилину.')
       else if (e instanceof ApiError && e.status === 409) load()
       else setPayError('Не вдалося перейти до оплати. Спробуйте ще раз.')
     }
@@ -126,7 +129,7 @@ export function OrderPage() {
             Оплата не пройшла. Гроші не списано. Спробуйте ще раз або іншою карткою.
           </p>
         )}
-        {canPay && !failed && returnedFromLiqPay && (
+        {canPay && !failed && returnedFromPayment && (
           <p className="notice" role="status">
             Ми ще не отримали підтвердження оплати. Якщо гроші вже списано, не платіть вдруге: зателефонуйте нам,{' '}
             {SHOP.phone}.
@@ -137,7 +140,7 @@ export function OrderPage() {
             <button type="button" className="btn btn-buy" onClick={pay} disabled={paying}>
               {failed ? 'Спробувати ще раз' : `Оплатити ${formatPrice(order.total)} карткою`}
             </button>
-            <p className="muted">Безпечна оплата через LiqPay (ПриватБанк): Visa, Mastercard, Apple Pay, Google Pay.</p>
+            <p className="muted">Безпечна оплата через {PAYMENT.name} ({PAYMENT.bank}): Visa, Mastercard, Apple Pay, Google Pay.</p>
           </div>
         )}
         {payError && (
@@ -154,7 +157,7 @@ export function OrderPage() {
               <span>
                 {i.product_name}
                 {i.variant_label && <span className="muted"> · {i.variant_label}</span>}
-                <span className="muted"> × {i.qty}</span>
+                <span className="muted">{'\u00a0×\u00a0'}{i.qty}</span>
               </span>
               <span>{formatPrice(i.price * i.qty)}</span>
             </li>

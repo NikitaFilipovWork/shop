@@ -16,6 +16,7 @@ PUBLIC, PRIVATE = "sandbox_i000", "sandbox_secret"
 
 @pytest.fixture(autouse=True)
 def liqpay_keys(monkeypatch):
+    monkeypatch.setattr(settings, "payment_provider", "liqpay")
     monkeypatch.setattr(settings, "liqpay_public_key", PUBLIC)
     monkeypatch.setattr(settings, "liqpay_private_key", PRIVATE)
     monkeypatch.setattr(settings, "liqpay_sandbox", True)
@@ -57,12 +58,12 @@ def callback_body(params: dict, key: str = PRIVATE) -> dict:
     return {"data": data, "signature": liqpay.sign(data, key)}
 
 
-def paid_params(liqpay_order_id: str, **over) -> dict:
+def paid_params(reference: str, **over) -> dict:
     params = {
         "version": 3,
         "action": "pay",
         "status": "sandbox",
-        "order_id": liqpay_order_id,
+        "order_id": reference,
         "payment_id": 123456,
         "amount": 600,
         "currency": "UAH",
@@ -107,7 +108,7 @@ async def test_create_payment_saves_attempt(client, session, order):
     pay = await start_payment(client, order)
 
     params = liqpay.decode(pay["data"])
-    payment = await session.scalar(select(Payment).where(Payment.liqpay_order_id == params["order_id"]))
+    payment = await session.scalar(select(Payment).where(Payment.reference == params["order_id"]))
     assert payment is not None
     assert payment.amount == D("600")
     assert payment.status == "created"
@@ -150,18 +151,18 @@ async def test_create_payment_without_keys(client, order, monkeypatch):
 
 async def test_successful_payment_marks_order_paid_and_writes_off_stock(client, session, order):
     pay = await start_payment(client, order)
-    liqpay_order_id = liqpay.decode(pay["data"])["order_id"]
+    reference = liqpay.decode(pay["data"])["order_id"]
 
-    r = await client.post("/api/payments/liqpay/callback", data=callback_body(paid_params(liqpay_order_id)))
+    r = await client.post("/api/payments/liqpay/callback", data=callback_body(paid_params(reference)))
 
     assert r.status_code == 200, r.text
     o = await load_order(session, order["number"])
     assert o.status == "paid"
     assert o.paid_at is not None
     assert await stocks(session) == [3, 0]
-    payment = await session.scalar(select(Payment).where(Payment.liqpay_order_id == liqpay_order_id))
+    payment = await session.scalar(select(Payment).where(Payment.reference == reference))
     assert payment.status == "sandbox"
-    assert payment.liqpay_payment_id == "123456"
+    assert payment.provider_payment_id == "123456"
     assert '"payment_id": 123456' in payment.raw
 
 
@@ -231,7 +232,7 @@ async def test_failed_payment_keeps_order_new(client, session, order):
     assert r.status_code == 200
     o = await load_order(session, order["number"])
     assert o.status == "new"
-    payment = await session.scalar(select(Payment).where(Payment.liqpay_order_id == oid))
+    payment = await session.scalar(select(Payment).where(Payment.reference == oid))
     assert payment.status == "failure"
     # Після невдалої спроби можна спробувати ще раз.
     assert (await client.post(f"/api/orders/{order['token']}/payment")).status_code == 200
@@ -283,7 +284,7 @@ async def test_payment_for_cancelled_order_is_flagged_not_applied(client, sessio
     assert o.status == "cancelled"
     assert o.paid_at is None
     assert await stocks(session) == [5, 1]
-    payment = await session.scalar(select(Payment).where(Payment.liqpay_order_id == oid))
+    payment = await session.scalar(select(Payment).where(Payment.reference == oid))
     assert "скасован" in payment.error and "повернути" in payment.error
 
 
@@ -295,8 +296,8 @@ async def test_second_successful_payment_is_flagged_for_refund(client, session, 
     await client.post("/api/payments/liqpay/callback", data=callback_body(paid_params(second)))
 
     assert await stocks(session) == [3, 0]
-    p1 = await session.scalar(select(Payment).where(Payment.liqpay_order_id == first))
-    p2 = await session.scalar(select(Payment).where(Payment.liqpay_order_id == second))
+    p1 = await session.scalar(select(Payment).where(Payment.reference == first))
+    p2 = await session.scalar(select(Payment).where(Payment.reference == second))
     assert p1.error == ""
     assert "Повторна оплата" in p2.error
 
@@ -308,7 +309,7 @@ async def test_repeated_callback_of_same_payment_is_not_flagged_as_double(client
     await client.post("/api/payments/liqpay/callback", data=body)
     await client.post("/api/payments/liqpay/callback", data=body)
 
-    payment = await session.scalar(select(Payment).where(Payment.liqpay_order_id == oid))
+    payment = await session.scalar(select(Payment).where(Payment.reference == oid))
     assert payment.error == ""
 
 

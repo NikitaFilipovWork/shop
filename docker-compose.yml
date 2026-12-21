@@ -31,6 +31,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       SITE_URL: http://localhost:8080
       API_URL: http://localhost:8080
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mono}
+      MONO_TOKEN: ${MONO_TOKEN:-}
       LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}
       LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

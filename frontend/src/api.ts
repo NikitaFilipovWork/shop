@@ -84,7 +84,7 @@ export type StockProblem = { variant_id: number; requested: number; available: n
 export type OrderView = {
   number: string
   status: string
-  /** Остання спроба оплати LiqPay: null — ще не платили, created — форму відкрили, success/sandbox, failure/error… */
+  /** Остання спроба оплати: null — ще не платили, created — рахунок створено, success/sandbox, failure/error/expired… */
   payment_status: string | null
   total: number
   items: { product_name: string; variant_label: string; price: number; qty: number }[]

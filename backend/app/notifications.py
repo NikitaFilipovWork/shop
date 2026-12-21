@@ -59,7 +59,7 @@ def payment_problem(order: Order, payment: Payment) -> str:
         [
             f"⚠️ <b>Проблема з оплатою замовлення №{order.number}</b>",
             escape(payment.error),
-            f"Оплата {escape(payment.liqpay_order_id)}, {money(payment.amount)}",
+            f"Оплата {escape(payment.reference)}, {money(payment.amount)}",
             "",
             _admin_link(order),
         ]

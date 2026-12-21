@@ -153,21 +153,22 @@ async def test_failed_order_sends_nothing(client, sent, product):
 
 @pytest.fixture
 def liqpay_keys(monkeypatch):
+    monkeypatch.setattr(settings, "payment_provider", "liqpay")
     monkeypatch.setattr(settings, "liqpay_public_key", "pub")
     monkeypatch.setattr(settings, "liqpay_private_key", "priv")
     monkeypatch.setattr(settings, "liqpay_sandbox", True)
 
 
-async def pay(client, order, status="sandbox", amount=500.0, liqpay_order_id=None):
-    if liqpay_order_id is None:
+async def pay(client, order, status="sandbox", amount=500.0, reference=None):
+    if reference is None:
         form = (await client.post(f"/api/orders/{order['token']}/payment")).json()
-        liqpay_order_id = liqpay.decode(form["data"])["order_id"]
+        reference = liqpay.decode(form["data"])["order_id"]
     data = liqpay.encode(
-        {"status": status, "order_id": liqpay_order_id, "amount": amount, "currency": "UAH", "payment_id": 1}
+        {"status": status, "order_id": reference, "amount": amount, "currency": "UAH", "payment_id": 1}
     )
     r = await client.post("/api/payments/liqpay/callback", data={"data": data, "signature": liqpay.sign(data, "priv")})
     assert r.status_code == 200
-    return liqpay_order_id
+    return reference
 
 
 async def test_paid_notification_once(client, sent, product, liqpay_keys):
@@ -175,7 +176,7 @@ async def test_paid_notification_once(client, sent, product, liqpay_keys):
     sent.clear()
 
     oid = await pay(client, order)
-    await pay(client, order, liqpay_order_id=oid)  # LiqPay повторив callback
+    await pay(client, order, reference=oid)  # LiqPay повторив callback
 
     [text] = sent
     assert f"Оплачено замовлення №{order['number']}" in text
@@ -197,10 +198,10 @@ async def test_payment_problem_alert(client, sent, product, liqpay_keys):
     # Покупець відкрив оплату у двох вкладках і заплатив в обох.
     forms = [(await client.post(f"/api/orders/{order['token']}/payment")).json() for _ in range(2)]
     first, second = (liqpay.decode(f["data"])["order_id"] for f in forms)
-    await pay(client, order, liqpay_order_id=first)
+    await pay(client, order, reference=first)
     sent.clear()
 
-    await pay(client, order, liqpay_order_id=second)
+    await pay(client, order, reference=second)
 
     [text] = sent
     assert "⚠️" in text

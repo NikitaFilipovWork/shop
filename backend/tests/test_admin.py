@@ -225,14 +225,24 @@ async def test_order_details_show_payment_attempts(admin_client, session, make_p
     product = await make_product("Термос", slug="termos", variants=[{"price": Decimal("599"), "stock": 5}])
     order = await make_order(admin_client, product)
     oid = await order_id(session, order["number"])
-    session.add(Payment(order_id=oid, liqpay_order_id="10001-aaa111", amount=Decimal("1198"), status="failure", error="Недостатньо коштів"))
+    session.add(
+        Payment(
+            order_id=oid,
+            provider="mono",
+            reference="10001-aaa111",
+            amount=Decimal("1198"),
+            status="failure",
+            error="Недостатньо коштів",
+        )
+    )
     await session.commit()
     await login(admin_client)
 
     details = (await admin_client.get(f"/admin/order/details/{oid}")).text
 
-    assert "Оплата LiqPay" in details
+    assert "Спроби оплати" in details
     assert "10001-aaa111" in details
+    assert "monobank" in details
     assert "не вдалася" in details
     assert "Недостатньо коштів" in details
     assert "Оплачено о" in details
@@ -244,7 +254,7 @@ async def test_payments_are_read_only_in_admin(admin_client, session, make_produ
     product = await make_product("Термос", slug="termos", variants=[{"price": Decimal("599"), "stock": 5}])
     order = await make_order(admin_client, product)
     oid = await order_id(session, order["number"])
-    session.add(Payment(order_id=oid, liqpay_order_id="10001-bbb222", amount=Decimal("1198"), status="sandbox", raw='{"status": "sandbox"}'))
+    session.add(Payment(order_id=oid, reference="10001-bbb222", amount=Decimal("1198"), status="sandbox", raw='{"status": "sandbox"}'))
     await session.commit()
     await login(admin_client)
 

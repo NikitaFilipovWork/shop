@@ -83,7 +83,12 @@ export const orderView = {
   delivery: { method: 'nova_poshta', city_name: 'Київ', warehouse_name: 'Відділення №1: вул. Пирогівський шлях, 135' },
 }
 
+/** Відповідь бекенду, коли оплата через monobank: перейти на сторінку оплати. */
+export const checkoutRedirect = { kind: 'redirect', url: 'https://pay.mbnk.biz/inv1' }
+
+/** Відповідь бекенду, коли оплата через LiqPay: відправити форму. */
 export const checkoutForm = {
+  kind: 'form',
   action: 'https://www.liqpay.ua/api/3/checkout',
   data: 'eyJvcmRlcl9pZCI6ICIxMDAwMS1hYiJ9',
   signature: 'c2lnbmF0dXJl',
@@ -114,7 +119,7 @@ export function installFakeApi(overrides: Handler = () => undefined) {
     if (path === '/api/np/warehouses') return respond(npWarehouses)
     if (path === '/api/orders' && req.method === 'POST') return respond(createdOrder, 201)
     if (path === `/api/orders/${createdOrder.token}`) return respond(orderView)
-    if (path === `/api/orders/${createdOrder.token}/payment` && req.method === 'POST') return respond(checkoutForm)
+    if (path === `/api/orders/${createdOrder.token}/payment` && req.method === 'POST') return respond(checkoutRedirect)
     return respond({ detail: 'Not Found' }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)

@@ -212,7 +212,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.created_at: "Створено",
         Order.status: "Статус",
         Order.paid_at: "Оплачено о",
-        Order.payments: "Оплата LiqPay",
+        Order.payments: "Спроби оплати",
         Order.customer_name: "Покупець",
         Order.customer_phone: "Телефон",
         Order.customer_email: "Email",
@@ -229,40 +229,44 @@ def _payment_status_label(model, _attr) -> str:
 
 
 class PaymentAdmin(ModelView, model=Payment):
-    """Спроби оплати через LiqPay. Лише перегляд: їх записує сайт за відповіддю LiqPay."""
+    """Спроби оплати (monobank або LiqPay). Лише перегляд: їх записує сайт за відповіддю платіжного сервісу."""
 
     name = "Оплата"
-    name_plural = "Оплати LiqPay"
+    name_plural = "Оплати"
     icon = "fa-solid fa-credit-card"
     can_create = False
     can_edit = False
     can_delete = False
-    column_list = [Payment.liqpay_order_id, Payment.created_at, Payment.order, Payment.amount, Payment.status, Payment.error]
+    column_list = [Payment.reference, Payment.provider, Payment.created_at, Payment.order, Payment.amount, Payment.status, Payment.error]
     column_details_list = [
-        Payment.liqpay_order_id,
+        Payment.reference,
+        Payment.provider,
+        Payment.provider_invoice_id,
         Payment.order,
         Payment.created_at,
         Payment.updated_at,
         Payment.amount,
         Payment.status,
-        Payment.liqpay_payment_id,
+        Payment.provider_payment_id,
         Payment.error,
         Payment.raw,
     ]
-    column_searchable_list = [Payment.liqpay_order_id]
+    column_searchable_list = [Payment.reference]
     column_default_sort = [(Payment.id, True)]
-    column_formatters = {Payment.status: _payment_status_label}
-    column_formatters_detail = {Payment.status: _payment_status_label}
+    column_formatters = {Payment.status: _payment_status_label, Payment.provider: lambda m, a: m.provider_label}
+    column_formatters_detail = {Payment.status: _payment_status_label, Payment.provider: lambda m, a: m.provider_label}
     column_labels = {
-        Payment.liqpay_order_id: "Номер оплати",
+        Payment.reference: "Номер оплати",
         Payment.order: "Замовлення",
         Payment.created_at: "Створено",
         Payment.updated_at: "Оновлено",
         Payment.amount: "Сума, грн",
         Payment.status: "Статус",
-        Payment.liqpay_payment_id: "ID у LiqPay",
+        Payment.provider: "Сервіс",
+        Payment.provider_invoice_id: "Рахунок monobank",
+        Payment.provider_payment_id: "ID транзакції",
         Payment.error: "Помилка",
-        Payment.raw: "Відповідь LiqPay",
+        Payment.raw: "Остання відповідь сервісу",
     }
 
 
