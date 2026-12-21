@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, useApi, type ProductDetail, type Variant } from '../api'
+import { ApiError, useApi, type ProductDetail, type ProductListItem, type Variant } from '../api'
 import { useCart } from '../cart/CartContext'
 import { Benefits } from '../components/Benefits'
-import { ProductGlyph } from '../components/icons'
+import { Gallery } from '../components/Gallery'
 import { Price } from '../components/Price'
+import { ProductGrid } from '../components/ProductCard'
 import { StockLabel } from '../components/StockLabel'
 import { discountPercent } from '../lib/format'
+import { useTitle } from '../lib/useTitle'
 
 /** Підпис варіанта: лише те, чим варіанти відрізняються (колір, розмір). */
 function variantNames(variants: Variant[]) {
@@ -19,6 +21,7 @@ const fullLabel = (v: Variant) => [v.color, v.size].filter(Boolean).join(' / ')
 export function ProductPage() {
   const { slug } = useParams()
   const { data: product, error, loading } = useApi<ProductDetail>(`/api/products/${encodeURIComponent(slug ?? '')}`)
+  useTitle(product ? `${product.name} — купити` : error ? 'Товар не знайдено' : null)
 
   if (error) {
     return (
@@ -35,7 +38,7 @@ export function ProductPage() {
 }
 
 function ProductView({ product }: { product: ProductDetail }) {
-  const { dispatch } = useCart()
+  const { items, dispatch } = useCart()
   const firstAvailable = product.variants.find((v) => v.in_stock) ?? product.variants[0]
   const [selectedId, setSelectedId] = useState(firstAvailable.id)
   const [added, setAdded] = useState(false)
@@ -43,6 +46,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   const name = variantNames(product.variants)
   const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
   const discount = discountPercent(variant.price, variant.old_price)
+  const inCart = items.some((i) => i.variantId === variant.id)
 
   const buy = () => {
     dispatch({
@@ -71,17 +75,23 @@ function ProductView({ product }: { product: ProductDetail }) {
             <Link to={`/catalog/${product.category.slug}`}>{product.category.name}</Link>
           </>
         )}
+        {' / '}
+        <span aria-current="page">{product.name}</span>
       </nav>
 
       <div className="product">
-        <div className={`product__media tint-${product.category?.slug ?? 'other'}`}>
-          {image ? <img src={image.url} alt={product.name} /> : <ProductGlyph category={product.category?.slug ?? null} size={180} />}
-          {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
-        </div>
+        <Gallery
+          images={product.images}
+          alt={product.name}
+          activeVariant={variant.id}
+          category={product.category?.slug ?? null}
+          badge={discount !== null ? <span className="badge badge--sale">−{discount}%</span> : undefined}
+        />
 
         <div className="product__info panel">
           {product.brand && <p className="muted">{product.brand}</p>}
           <h1>{product.name}</h1>
+          {variant.sku && <p className="muted small">Артикул: {variant.sku}</p>}
           <Price price={variant.price} oldPrice={variant.old_price} large />
 
           {product.variants.length > 1 && (
@@ -110,7 +120,11 @@ function ProductView({ product }: { product: ProductDetail }) {
 
           <StockLabel stock={variant.stock} />
 
-          {variant.in_stock ? (
+          {variant.in_stock && inCart ? (
+            <Link to="/cart" className="btn btn-buy btn-buy--done">
+              В кошику
+            </Link>
+          ) : variant.in_stock ? (
             <button type="button" className="btn btn-buy" onClick={buy}>
               Купити
             </button>
@@ -123,6 +137,8 @@ function ProductView({ product }: { product: ProductDetail }) {
             </p>
           )}
 
+          <Specs product={product} variant={variant} />
+
           {product.description && (
             <section>
               <h2>Опис</h2>
@@ -132,6 +148,42 @@ function ProductView({ product }: { product: ProductDetail }) {
         </div>
       </div>
       <Benefits />
+      <Related slug={product.slug} />
     </div>
+  )
+}
+
+/** Таблиця характеристик — те, що в Торгсофті є про товар. */
+function Specs({ product, variant }: { product: ProductDetail; variant: Variant }) {
+  const rows: [string, string][] = []
+  if (product.brand) rows.push(['Бренд', product.brand])
+  if (product.category) rows.push(['Категорія', product.category.name])
+  if (variant.color) rows.push(['Колір', variant.color])
+  if (variant.size) rows.push(["Об'єм / розмір", variant.size])
+  if (variant.sku) rows.push(['Артикул', variant.sku])
+  if (rows.length === 0) return null
+  return (
+    <section aria-labelledby="specs-title">
+      <h2 id="specs-title">Характеристики</h2>
+      <dl className="specs">
+        {rows.map(([k, v]) => (
+          <div key={k} className="specs__row">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function Related({ slug }: { slug: string }) {
+  const { data } = useApi<ProductListItem[]>(`/api/products/${encodeURIComponent(slug)}/related`)
+  if (!data || data.length === 0) return null
+  return (
+    <section className="stack stack--tight" aria-labelledby="related-title">
+      <h2 id="related-title">Схожі товари</h2>
+      <ProductGrid items={data.slice(0, 4)} />
+    </section>
   )
 }

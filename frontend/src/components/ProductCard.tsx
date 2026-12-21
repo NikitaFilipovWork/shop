@@ -1,15 +1,61 @@
 import { Link } from 'react-router-dom'
 import type { ProductListItem } from '../api'
+import { useCart } from '../cart/CartContext'
 import { discountPercent } from '../lib/format'
-import { CartIcon, ProductGlyph } from './icons'
+import { CartIcon, CheckIcon, ProductGlyph } from './icons'
 import { Price } from './Price'
 import { StockLabel } from './StockLabel'
+
+/** Кнопка в картці: один варіант — купити одразу (як у Rozetka), кілька кольорів — обрати на сторінці товару. */
+function CardBuy({ p, url }: { p: ProductListItem; url: string }) {
+  const { items, dispatch } = useCart()
+  if (!p.in_stock) return null
+  if (p.variant_id === null || p.variant_id === undefined) {
+    return (
+      <Link to={url} className="btn-buy btn-buy--icon" aria-label={`Обрати: ${p.name}`}>
+        <CartIcon size={20} />
+      </Link>
+    )
+  }
+  const variantId = p.variant_id
+  if (items.some((i) => i.variantId === variantId)) {
+    return (
+      <Link to="/cart" className="btn-buy btn-buy--icon btn-buy--done" aria-label={`В кошику: ${p.name}`}>
+        <CheckIcon size={20} />
+      </Link>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className="btn-buy btn-buy--icon"
+      aria-label={`Купити: ${p.name}`}
+      onClick={() =>
+        dispatch({
+          type: 'add',
+          item: {
+            variantId,
+            productSlug: p.slug,
+            name: p.name,
+            variantLabel: '',
+            price: p.price,
+            image: p.image,
+            stock: p.stock,
+            qty: 1,
+          },
+        })
+      }
+    >
+      <CartIcon size={20} />
+    </button>
+  )
+}
 
 export function ProductCard({ p }: { p: ProductListItem }) {
   const discount = discountPercent(p.price, p.old_price)
   const url = `/product/${p.slug}`
   return (
-    <article className="card">
+    <article className={`card${p.in_stock ? '' : ' card--out'}`}>
       <Link to={url} className={`card__media tint-${p.category_slug ?? 'other'}`} tabIndex={-1} aria-hidden="true">
         {p.image ? <img src={p.image} alt="" loading="lazy" /> : <ProductGlyph category={p.category_slug} />}
         {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
@@ -24,15 +70,12 @@ export function ProductCard({ p }: { p: ProductListItem }) {
             {p.colors.slice(0, 5).map((c) => (
               <span key={c.name} className="swatch swatch--small" style={{ background: c.hex ?? '#ccc' }} />
             ))}
+            {p.colors.length > 5 && <span className="muted small">+{p.colors.length - 5}</span>}
           </div>
         )}
         <div className="card__foot">
           <StockLabel stock={p.stock} />
-          {p.in_stock && (
-            <Link to={url} className="btn-buy btn-buy--icon" aria-label={`Обрати: ${p.name}`}>
-              <CartIcon size={20} />
-            </Link>
-          )}
+          <CardBuy p={p} url={url} />
         </div>
       </div>
     </article>

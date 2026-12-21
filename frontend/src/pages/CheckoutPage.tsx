@@ -2,22 +2,30 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, postJson, type OrderCreated, type OrderRequest, type StockProblem } from '../api'
 import { useCart } from '../cart/CartContext'
+import { useCartSync } from '../cart/useCartSync'
 import { NovaPoshtaPicker, type NpChoice } from '../components/NovaPoshtaPicker'
 import { PAYMENT, SHOP } from '../config'
 import { formatPrice } from '../lib/format'
+import { isAvailable } from '../lib/cart'
+import { loadCustomer, saveCustomer } from '../lib/customer'
 import { normalizeUaPhone } from '../lib/phone'
+import { useTitle } from '../lib/useTitle'
 
 type Errors = Partial<Record<'name' | 'phone' | 'email' | 'delivery' | 'form', string>>
 
 export function CheckoutPage() {
+  useTitle('Оформлення замовлення')
   const { items, total, dispatch } = useCart()
+  useCartSync()
   const navigate = useNavigate()
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
+  // Як у великих магазинах: контакти й адреса з минулого замовлення вже заповнені.
+  const [saved] = useState(loadCustomer)
+  const [name, setName] = useState(saved.name)
+  const [phone, setPhone] = useState(saved.phone)
+  const [email, setEmail] = useState(saved.email)
   const [comment, setComment] = useState('')
-  const [method, setMethod] = useState<'nova_poshta' | 'pickup'>('nova_poshta')
-  const [np, setNp] = useState<NpChoice>({ city: null, warehouse: null })
+  const [method, setMethod] = useState<'nova_poshta' | 'pickup'>(saved.method)
+  const [np, setNp] = useState<NpChoice>(saved.np)
   const [errors, setErrors] = useState<Errors>({})
   const [stockProblems, setStockProblems] = useState<StockProblem[]>([])
   const [sending, setSending] = useState(false)
@@ -68,6 +76,7 @@ export function CheckoutPage() {
     setSending(true)
     try {
       const created = await postJson<OrderCreated>('/api/orders', order)
+      saveCustomer({ name: name.trim(), phone: phone.trim(), email: email.trim(), method, np })
       dispatch({ type: 'clear' })
       navigate(`/order/${created.token}`)
     } catch (err) {
@@ -179,7 +188,15 @@ export function CheckoutPage() {
               {errors.form}
             </p>
           )}
-          <button type="submit" className="btn btn-buy" disabled={sending}>
+          {items.some((i) => !isAvailable(i)) && (
+            <div className="alert" role="alert">
+              <p>Деяких товарів уже немає в наявності.</p>
+              <Link to="/cart" className="link-strong">
+                Змінити кошик →
+              </Link>
+            </div>
+          )}
+          <button type="submit" className="btn btn-buy" disabled={sending || items.some((i) => !isAvailable(i))}>
             {sending ? 'Надсилаємо…' : 'Підтвердити замовлення'}
           </button>
           <p className="muted small">

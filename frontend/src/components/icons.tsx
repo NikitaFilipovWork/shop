@@ -25,6 +25,18 @@ export const CartIcon = ({ size = 22 }: P) => (
   </svg>
 )
 
+export const CheckIcon = ({ size = 22 }: P) => (
+  <svg {...base(size)} viewBox="0 0 24 24" strokeWidth={2.4}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+)
+
+export const ChevronIcon = ({ size = 22, dir = 'right' }: P & { dir?: 'left' | 'right' }) => (
+  <svg {...base(size)} viewBox="0 0 24 24" strokeWidth={2.2}>
+    <path d={dir === 'right' ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
+  </svg>
+)
+
 const kinds: Record<string, string[]> = {
   riukzaky: ['M24 14v-3a8 8 0 0 1 16 0v3', 'rect:14,14,36,42,10', 'rect:21,36,22,12,4'],
   sumky: ['M14 22h36l-4 34H18z', 'M24 22v-4a8 8 0 0 1 16 0v4'],

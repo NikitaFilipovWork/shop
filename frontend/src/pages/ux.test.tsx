@@ -1,0 +1,227 @@
+/** Поведінка «як у великих магазинах»: галерея, швидка покупка, актуальний кошик, заголовки сторінок. */
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { saveCart, type CartItem } from '../lib/cart'
+import { backpack, backpackDetail, createdOrder, installFakeApi, thermos } from '../test/fakeApi'
+import { renderApp } from '../test/render'
+
+const location = () => decodeURIComponent(screen.getByTestId('location').textContent ?? '')
+
+const withPhotos = {
+  ...backpackDetail,
+  images: [
+    { url: '/media/p/1.jpg', variant_id: null },
+    { url: '/media/p/2.jpg', variant_id: null },
+    { url: '/media/p/black.jpg', variant_id: 12 },
+  ],
+}
+
+describe('сторінка товару', () => {
+  it('галерея: усі фото мініатюрами, клік змінює головне фото', async () => {
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: withPhotos } : undefined))
+    renderApp('/product/riukzak-kite')
+
+    const main = await screen.findByRole('img', { name: 'Рюкзак шкільний Kite' })
+    expect(main).toHaveAttribute('src', '/media/p/1.jpg')
+    const thumbs = screen.getAllByRole('button', { name: /^Фото \d з 3$/ })
+    expect(thumbs).toHaveLength(3)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Фото 2 з 3' }))
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/p/2.jpg')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Наступне фото' }))
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/p/black.jpg')
+  })
+
+  it('вибір кольору показує фото цього кольору', async () => {
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: withPhotos } : undefined))
+    renderApp('/product/riukzak-kite')
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'Чорний' }))
+
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/p/black.jpg')
+  })
+
+  it('артикул і характеристики', async () => {
+    installFakeApi()
+    renderApp('/product/riukzak-kite')
+
+    expect(await screen.findByText('Артикул: K-1')).toBeInTheDocument()
+    const specs = screen.getByRole('region', { name: 'Характеристики' })
+    expect(within(specs).getByText('Бренд')).toBeInTheDocument()
+    expect(within(specs).getByText('Kite')).toBeInTheDocument()
+    expect(within(specs).getByText("Об'єм / розмір")).toBeInTheDocument()
+    expect(within(specs).getByText('15 л')).toBeInTheDocument()
+  })
+
+  it('після «Купити» кнопка стає «В кошику» і веде в кошик', async () => {
+    installFakeApi()
+    renderApp('/product/riukzak-kite')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Купити' }))
+    await userEvent.click(screen.getByRole('link', { name: 'В кошику' }))
+
+    expect(location()).toBe('/cart')
+  })
+
+  it('схожі товари', async () => {
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite/related' ? { body: [thermos] } : undefined))
+    renderApp('/product/riukzak-kite')
+
+    const related = await screen.findByRole('region', { name: 'Схожі товари' })
+    expect(await within(related).findByRole('link', { name: 'Термос 350 мл' })).toBeInTheDocument()
+  })
+
+  it('заголовок вкладки браузера — назва товару', async () => {
+    installFakeApi()
+    renderApp('/product/riukzak-kite')
+    await screen.findByRole('heading', { level: 1, name: 'Рюкзак шкільний Kite' })
+    await waitFor(() => expect(document.title).toBe('Рюкзак шкільний Kite — купити | Ранець'))
+  })
+})
+
+describe('картка в каталозі', () => {
+  it('товар з одним варіантом можна додати в кошик одразу', async () => {
+    installFakeApi((u) =>
+      u.pathname === '/api/products'
+        ? { body: { items: [{ ...thermos, variant_id: 21 }], total: 1, page: 1, page_size: 24 } }
+        : undefined,
+    )
+    renderApp('/catalog')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Купити: Термос 350 мл' }))
+
+    expect(screen.getByRole('link', { name: /Кошик · 1/ })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('cart')!)[0]).toMatchObject({ variantId: 21, qty: 1, name: 'Термос 350 мл' })
+    expect(location()).toBe('/catalog')
+    expect(screen.getByRole('link', { name: 'В кошику: Термос 350 мл' })).toHaveAttribute('href', '/cart')
+  })
+
+  it('товар з кількома кольорами — веде на сторінку товару обрати колір', async () => {
+    installFakeApi((u) =>
+      u.pathname === '/api/products'
+        ? { body: { items: [{ ...backpack, variant_id: null }], total: 1, page: 1, page_size: 24 } }
+        : undefined,
+    )
+    renderApp('/catalog')
+
+    expect(await screen.findByRole('link', { name: 'Обрати: Рюкзак шкільний Kite' })).toHaveAttribute(
+      'href',
+      '/product/riukzak-kite',
+    )
+  })
+
+  it('заголовок вкладки — назва категорії', async () => {
+    installFakeApi()
+    renderApp('/catalog/termosy')
+    await screen.findByRole('heading', { level: 1, name: 'Термоси' })
+    await waitFor(() => expect(document.title).toBe('Термоси | Ранець'))
+  })
+})
+
+describe('головна', () => {
+  it('якщо «популярні» ще не відмічені — показує товари з наявності', async () => {
+    const api = installFakeApi((u) =>
+      u.pathname === '/api/products' && u.searchParams.get('featured') === 'true'
+        ? { body: { items: [], total: 0, page: 1, page_size: 8 } }
+        : undefined,
+    )
+    renderApp('/')
+
+    expect(await screen.findByRole('link', { name: 'Термос 350 мл' })).toBeInTheDocument()
+    expect(api.productCalls().some((u) => u.searchParams.get('in_stock') === 'true')).toBe(true)
+  })
+})
+
+describe('кошик звіряє ціни й наявність', () => {
+  const item = (over: Partial<CartItem>): CartItem => ({
+    variantId: 11,
+    productSlug: 'riukzak-kite',
+    name: 'Рюкзак шкільний Kite',
+    variantLabel: 'Синій / 15 л',
+    price: 2399,
+    image: null,
+    stock: 3,
+    qty: 1,
+    ...over,
+  })
+  const brief = (over: object) => ({
+    id: 11,
+    product_slug: 'riukzak-kite',
+    name: 'Рюкзак шкільний Kite',
+    label: 'Синій / 15 л',
+    price: 2399,
+    old_price: null,
+    stock: 3,
+    image: null,
+    ...over,
+  })
+
+  it('нова ціна з магазину замінює стару і покупця попереджають', async () => {
+    installFakeApi((u) => (u.pathname === '/api/variants' ? { body: [brief({ price: 2199 })] } : undefined))
+    saveCart([item({})])
+    renderApp('/cart')
+
+    await waitFor(() => expect(screen.getByTestId('cart-total')).toHaveTextContent('2 199 ₴'))
+    expect(screen.getByText(/Ціна змінилася/)).toBeInTheDocument()
+  })
+
+  it('товар закінчився — позначений, оформити не можна, поки не прибрати', async () => {
+    installFakeApi((u) =>
+      u.pathname === '/api/variants'
+        ? { body: [brief({ stock: 0 }), brief({ id: 21, product_slug: 'termos-350', name: 'Термос 350 мл', label: '', price: 599 })] }
+        : undefined,
+    )
+    saveCart([item({}), item({ variantId: 21, productSlug: 'termos-350', name: 'Термос 350 мл', variantLabel: '', price: 599 })])
+    renderApp('/cart')
+
+    const row = (await screen.findByText('Немає в наявності')).closest('li')!
+    expect(within(row).getByRole('link', { name: 'Рюкзак шкільний Kite' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Оформити замовлення' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('cart-total')).toHaveTextContent('599 ₴')
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Видалити' }))
+    expect(screen.getByRole('link', { name: 'Оформити замовлення' })).toBeInTheDocument()
+  })
+
+  it('кількість більша за залишок — зменшуємо до залишку', async () => {
+    installFakeApi((u) => (u.pathname === '/api/variants' ? { body: [brief({ stock: 2 })] } : undefined))
+    saveCart([item({ qty: 3 })])
+    renderApp('/cart')
+
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Кількість' })).toHaveValue(2))
+  })
+
+  it('магазин не відповів — кошик працює як був', async () => {
+    installFakeApi((u) => (u.pathname === '/api/variants' ? { status: 502, body: null } : undefined))
+    saveCart([item({})])
+    renderApp('/cart')
+
+    expect(await screen.findByRole('link', { name: 'Оформити замовлення' })).toBeInTheDocument()
+    expect(screen.getByTestId('cart-total')).toHaveTextContent('2 399 ₴')
+  })
+})
+
+describe('оформлення запам’ятовує контакти', () => {
+  it('наступного разу ім’я і телефон уже заповнені', async () => {
+    installFakeApi()
+    saveCart([
+      { variantId: 11, productSlug: 'riukzak-kite', name: 'Рюкзак', variantLabel: '', price: 2399, image: null, stock: 3, qty: 1 },
+    ])
+    const { unmount } = renderApp('/checkout')
+    await userEvent.type(await screen.findByLabelText("Ім'я та прізвище"), 'Олена Петренко')
+    await userEvent.type(screen.getByLabelText('Телефон'), '0671234567')
+    await userEvent.click(screen.getByRole('radio', { name: /Самовивіз/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Підтвердити замовлення' }))
+    await waitFor(() => expect(location()).toBe(`/order/${createdOrder.token}`))
+    unmount()
+
+    saveCart([
+      { variantId: 11, productSlug: 'riukzak-kite', name: 'Рюкзак', variantLabel: '', price: 2399, image: null, stock: 3, qty: 1 },
+    ])
+    renderApp('/checkout')
+    expect(await screen.findByLabelText("Ім'я та прізвище")).toHaveValue('Олена Петренко')
+    expect(screen.getByLabelText('Телефон')).toHaveValue('0671234567')
+  })
+})

@@ -4,6 +4,7 @@ import { ApiError, getJson, type OrderView } from '../api'
 import { PAYMENT, SHOP } from '../config'
 import { formatPrice } from '../lib/format'
 import { payOrder } from '../lib/payment'
+import { useTitle } from '../lib/useTitle'
 
 const STATUS: Record<string, string> = {
   new: 'Очікує оплати',
@@ -31,6 +32,7 @@ export function OrderPage() {
   const [tries, setTries] = useState(0)
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState('')
+  useTitle(order ? `Замовлення №${order.number}` : 'Замовлення')
 
   const load = useCallback(
     (signal?: AbortSignal) =>

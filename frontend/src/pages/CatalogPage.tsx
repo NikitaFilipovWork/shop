@@ -4,6 +4,7 @@ import { useApi, useCategories, type Facets, type ProductPage } from '../api'
 import { ProductGrid } from '../components/ProductCard'
 import { filtersFromSearch, filtersToSearch, SORTS, toApiParams, type CatalogFilters, type Sort } from '../lib/catalogQuery'
 import { pluralUk } from '../lib/format'
+import { useTitle } from '../lib/useTitle'
 
 export function CatalogPage() {
   const { category } = useParams()
@@ -25,6 +26,7 @@ export function CatalogPage() {
 
   const categoryName = categories?.find((c) => c.slug === category)?.name
   const title = filters.q ? `Пошук: «${filters.q}»` : (categoryName ?? (category ? '' : 'Усі товари'))
+  useTitle(title || null)
   const total = page?.total ?? 0
   const pages = page ? Math.ceil(page.total / page.page_size) : 1
 

@@ -2,9 +2,16 @@ import { Link } from 'react-router-dom'
 import { useApi, useCategories, type ProductPage } from '../api'
 import { ProductGrid } from '../components/ProductCard'
 import { Benefits } from '../components/Benefits'
+import { SHOP } from '../config'
+import { useTitle } from '../lib/useTitle'
 
 export function HomePage() {
-  const { data, loading } = useApi<ProductPage>('/api/products?featured=true&page_size=8')
+  useTitle(null)
+  const featured = useApi<ProductPage>('/api/products?featured=true&page_size=8')
+  // Поки менеджер не відмітив «На головній», показуємо те, що є в наявності (найпопулярніше).
+  const noFeatured = featured.data !== null && featured.data.items.length === 0
+  const fallback = useApi<ProductPage>(noFeatured ? '/api/products?in_stock=true&page_size=8' : null)
+  const { data, loading } = noFeatured ? fallback : featured
   const { data: categories } = useCategories()
 
   return (
@@ -27,7 +34,7 @@ export function HomePage() {
         <section className="hero">
           <div className="hero__text">
             <h1>Усе до школи: рюкзаки, пенали, пляшки й термоси</h1>
-            <p>Відправляємо Новою Поштою в день замовлення. Самовивіз — безкоштовно.</p>
+            <p>Відправляємо Новою Поштою {SHOP.shipping}. Самовивіз — безкоштовно.</p>
           </div>
           <Link to="/catalog" className="btn btn--light">
             До каталогу →

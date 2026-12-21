@@ -17,6 +17,8 @@ export type ProductListItem = {
   colors: Color[]
   image: string | null
   is_featured: boolean
+  /** Є, якщо у товару один варіант: тоді купити можна прямо з картки. */
+  variant_id?: number | null
 }
 
 export type ProductPage = { items: ProductListItem[]; total: number; page: number; page_size: number }

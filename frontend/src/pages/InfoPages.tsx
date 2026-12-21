@@ -7,8 +7,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PAYMENT, SHOP } from '../config'
+import { useTitle } from '../lib/useTitle'
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
+  useTitle(title)
   return (
     <article className="panel stack info-page">
       <h1>{title}</h1>
