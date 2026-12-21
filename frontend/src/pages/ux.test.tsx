@@ -322,3 +322,30 @@ describe('підвал', () => {
     }
   })
 })
+
+describe('ви переглядали', () => {
+  it('товари, які покупець відкривав, — на головній і на сторінці іншого товару', async () => {
+    const api = installFakeApi((u) =>
+      u.pathname === '/api/products' && u.searchParams.get('ids')
+        ? { body: { items: [backpack], total: 1, page: 1, page_size: 24 } }
+        : undefined,
+    )
+    const { unmount } = renderApp(`/product/${backpackDetail.slug}`)
+    await screen.findByRole('heading', { level: 1 })
+    // на сторінці самого товару його в «Ви переглядали» не показуємо
+    expect(screen.queryByRole('region', { name: 'Ви переглядали' })).not.toBeInTheDocument()
+    unmount()
+
+    renderApp('/')
+    const viewed = await screen.findByRole('region', { name: 'Ви переглядали' })
+    expect(within(viewed).getByText(backpack.name)).toBeInTheDocument()
+    expect(api.productCalls().some((u) => u.searchParams.get('ids') === String(backpackDetail.id))).toBe(true)
+  })
+
+  it('нічого не переглядали — блоку немає', async () => {
+    installFakeApi()
+    renderApp('/')
+    await screen.findAllByText(backpack.name)
+    expect(screen.queryByRole('region', { name: 'Ви переглядали' })).not.toBeInTheDocument()
+  })
+})

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { RecentlyViewed } from '../components/RecentlyViewed'
+import { rememberViewed } from '../lib/viewed'
 import { ApiError, useApi, type ProductDetail, type ProductListItem, type Variant } from '../api'
 import { useCart } from '../cart/CartContext'
 import { Benefits } from '../components/Benefits'
@@ -50,6 +52,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
   const discount = discountPercent(variant.price, variant.old_price)
   const inCart = items.some((i) => i.variantId === variant.id)
+  useEffect(() => rememberViewed(product.id), [product.id])
   const buyRef = useRef<HTMLDivElement>(null)
   const buyHidden = useOutOfView(buyRef)
 
@@ -157,6 +160,7 @@ function ProductView({ product }: { product: ProductDetail }) {
       </div>
       <Benefits />
       <Related slug={product.slug} />
+      <RecentlyViewed exclude={product.id} />
       {buyHidden && variant.in_stock && (
         <section className="sticky-buy" aria-label="Швидка покупка">
           <div className="sticky-buy__info">

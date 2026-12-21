@@ -158,3 +158,22 @@ async def test_related_products_same_category_in_stock(client, make_category, ma
 
 async def test_related_unknown_product_404(client):
     assert (await client.get("/api/products/nope/related")).status_code == 404
+
+
+async def test_products_by_ids_for_recently_viewed(client, make_product):
+    """«Ви переглядали»: браузер пам'ятає id товарів, сервер віддає актуальні ціни й наявність."""
+    a = await make_product("А", slug="a")
+    b = await make_product("Б", slug="b")
+    hidden = await make_product("В", slug="c", is_published=False)
+    await make_product("Г", slug="d")  # не переглядали
+
+    r = await client.get("/api/products", params={"ids": f"{a.id},{b.id},{hidden.id},999,x"})
+
+    assert r.status_code == 200
+    assert [i["slug"] for i in r.json()["items"]] == ["a", "b"]  # у порядку перегляду, без прихованих
+
+
+async def test_products_by_ids_garbage_returns_nothing(client, make_product):
+    await make_product("А", slug="a")
+    r = await client.get("/api/products", params={"ids": "x,y"})
+    assert r.json()["items"] == []

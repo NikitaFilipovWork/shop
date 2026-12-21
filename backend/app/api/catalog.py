@@ -37,6 +37,7 @@ async def products(
     brand: Annotated[list[str], Query()] = [],  # noqa: B006
     in_stock: bool = False,
     featured: bool = False,
+    ids: Annotated[str | None, Query(max_length=300, description="«Ви переглядали»: 12,5,40")] = None,
     sort: SortOption = "popular",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=60)] = 24,
@@ -50,6 +51,8 @@ async def products(
         brands=brand,
         in_stock=in_stock,
         featured=featured,
+        # Якщо ids передали, але жодного правильного — порожній список, а не весь каталог.
+        ids=[int(i) for i in (ids or "").split(",") if i.strip().isdigit()][:24] or ([0] if ids is not None else []),
     )
     return await catalog.list_products(session, filters, sort, page, page_size)
 

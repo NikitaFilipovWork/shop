@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useApi, useCategories, type ProductPage } from '../api'
 import { ProductGrid } from '../components/ProductCard'
+import { RecentlyViewed } from '../components/RecentlyViewed'
 import { Benefits } from '../components/Benefits'
 import { SHOP } from '../config'
 import { useTitle } from '../lib/useTitle'
@@ -50,6 +51,8 @@ export function HomePage() {
           </div>
           {loading && !data ? <p className="muted">Завантаження…</p> : <ProductGrid items={data?.items ?? []} />}
         </section>
+
+        <RecentlyViewed />
       </div>
     </div>
   )

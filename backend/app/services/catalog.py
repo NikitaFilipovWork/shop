@@ -42,6 +42,7 @@ class ProductFilters:
     brands: list[str] = field(default_factory=list)
     in_stock: bool = False
     featured: bool = False
+    ids: list[int] = field(default_factory=list)  # «Ви переглядали»: саме ці товари, у цьому порядку
 
 
 # Агрегаты по вариантам: минимальная цена и суммарный остаток товара.
@@ -123,6 +124,8 @@ async def list_products(
         stmt = stmt.where(totals.c.total_stock > 0)
     if f.featured:
         stmt = stmt.where(Product.is_featured.is_(True))
+    if f.ids:
+        stmt = stmt.where(Product.id.in_(f.ids))
 
     total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
@@ -143,6 +146,8 @@ async def list_products(
         .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
     )
     products = (await session.scalars(stmt)).all()
+    if f.ids:
+        products = sorted(products, key=lambda p: f.ids.index(p.id))
 
     return ProductPage(items=[_to_list_item(p) for p in products], total=total, page=page, page_size=page_size)
 
