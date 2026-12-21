@@ -105,3 +105,28 @@ async def test_catalog_cards_use_thumbnails(client, session, make_product):
     assert card["image"] == media.thumb_url(url) != url  # у каталозі — легка мініатюра
     assert detail["images"][0]["url"] == url  # на сторінці товару — велике фото
     assert detail["images"][0]["thumb"] == media.thumb_url(url)  # для мініатюр галереї
+
+
+async def test_optimize_old_photos(session, make_product):
+    """Команда для старих фото (до мініатюр): велике JPG → WebP + мініатюра, адреса в базі оновлюється."""
+    from sqlalchemy import select
+
+    from app.models import ProductImage
+
+    product = await make_product("Термос", slug="t")
+    folder = Path(settings.media_dir) / "products" / str(product.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "old.jpg").write_bytes(real.image_bytes("JPEG", size=(3000, 2000)))
+    session.add(ProductImage(product_id=product.id, url=f"/media/products/{product.id}/old.jpg"))
+    session.add(ProductImage(product_id=product.id, url="https://example.com/foreign.jpg"))
+    await session.commit()
+
+    done = await media.optimize_existing(session)
+
+    session.expire_all()
+    local, foreign = sorted((i.url for i in await session.scalars(select(ProductImage))), key=lambda u: u.startswith("http"))
+    assert done == 1
+    assert foreign == "https://example.com/foreign.jpg"
+    assert local.endswith(".webp") and media.thumb_url(local) != local
+    assert not (folder / "old.jpg").exists()
+    assert await media.optimize_existing(session) == 0  # вдруге нічого не робить

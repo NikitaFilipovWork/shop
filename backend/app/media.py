@@ -102,3 +102,38 @@ async def serve(name: str) -> FileResponse:
     if path is None or not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+async def optimize_existing(session) -> int:
+    """Фото, збережені до появи мініатюр: стискаємо у WebP, робимо мініатюру, оновлюємо адресу.
+    Запуск один раз після оновлення: python -m app.media"""
+    from sqlalchemy import select
+
+    from app.models import ProductImage
+
+    done = 0
+    for image in list(await session.scalars(select(ProductImage))):
+        path = _path(image.url)
+        if path is None or not path.is_file() or thumb_url(image.url) != image.url:
+            continue  # чуже посилання, файла немає або вже оброблено
+        try:
+            new_url = save_image(image.product_id, path.read_bytes())
+        except ValueError:
+            continue
+        image.url = new_url
+        await session.commit()
+        path.unlink()
+        done += 1
+    return done
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    from app.db import SessionLocal
+
+    async def _main() -> None:
+        async with SessionLocal() as session:
+            print(f"Оброблено фото: {await optimize_existing(session)}")
+
+    asyncio.run(_main())
