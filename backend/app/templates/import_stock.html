@@ -1,0 +1,91 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Імпорт залишків і цін з Торгсофту</h3></div>
+    <div class="card-body">
+      <p class="text-secondary">
+        Excel-звіт «Стан складу» (.xlsx) або файл TSGoods.trs / .csv.
+        Потрібні колонки «Залишок» і хоча б одна з: «Код товару», «Артикул», «Штрихкод».
+        Нові товари додаються <b>прихованими</b> — увімкніть «На сайті» у тих, що хочете продавати.
+      </p>
+      <form method="POST" enctype="multipart/form-data">
+        <div class="mb-3">
+          <input class="form-control" type="file" name="file" accept=".xlsx,.csv,.trs,.txt">
+          {% if content_b64 %}
+          <input type="hidden" name="content_b64" value="{{ content_b64 }}">
+          <input type="hidden" name="filename" value="{{ filename }}">
+          <div class="form-hint">Перевірено файл «{{ filename }}». Можна застосувати його або обрати інший.</div>
+          {% endif %}
+        </div>
+        <label class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="zero_missing" {% if zero_missing %}checked{% endif %}>
+          <span class="form-check-label">Обнулити залишок товарів, яких немає у файлі</span>
+        </label>
+        <button class="btn btn-secondary" type="submit" name="action" value="check">Перевірити</button>
+        <button class="btn btn-primary" type="submit" name="action" value="apply">Застосувати</button>
+      </form>
+    </div>
+  </div>
+
+</div>
+
+{% if error %}
+<div class="col-12">
+  <div class="alert alert-danger">{{ error }}</div>
+</div>
+{% endif %}
+
+{% if report %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        {% if report.applied %}Застосовано{% else %}Перевірка: нічого не збережено{% endif %}
+      </h3>
+    </div>
+    <div class="card-body">
+      <ul>
+        <li>Оновлено: <b>{{ report.updated }}</b>, без змін: {{ report.unchanged }}</li>
+        <li>Нових товарів: <b>{{ report.created_products }}</b> (варіантів: {{ report.created_variants }}) — приховані</li>
+        {% if report.zeroed %}<li>Обнулено (немає у файлі): <b>{{ report.zeroed }}</b></li>{% endif %}
+        <li>Помилок: <b>{{ report.errors|length }}</b></li>
+      </ul>
+
+      {% if report.errors %}
+      <h4>Рядки з помилками</h4>
+      <table class="table table-sm">
+        <thead><tr><th>Рядок</th><th>Що не так</th></tr></thead>
+        <tbody>
+        {% for e in report.errors[:300] %}<tr><td>{{ e.line }}</td><td>{{ e.message }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if report.changes %}
+      <h4>Зміни</h4>
+      <table class="table table-sm">
+        <thead><tr><th>Товар</th><th>Артикул</th><th>Залишок</th><th>Ціна, грн</th></tr></thead>
+        <tbody>
+        {% for c in report.changes[:500] %}
+        <tr>
+          <td>{{ c.label }}</td>
+          <td>{{ c.sku or "" }}</td>
+          <td>{% if c.stock %}{{ c.stock[0] }} → <b>{{ c.stock[1] }}</b>{% endif %}</td>
+          <td>{% if c.price %}{{ c.price[0] }} → <b>{{ c.price[1] }}</b>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if report.changes|length > 500 %}<p>…та ще {{ report.changes|length - 500 }}</p>{% endif %}
+      {% endif %}
+
+      {% if report.new_products %}
+      <h4>Нові товари (приховані)</h4>
+      <ul>{% for name in report.new_products[:300] %}<li>{{ name }}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

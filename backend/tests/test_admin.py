@@ -253,3 +253,121 @@ async def test_payments_are_read_only_in_admin(admin_client, session, make_produ
     assert "оплачено (тестовий режим)" in listing
     assert (await admin_client.get("/admin/payment/create")).status_code != 200
     assert "/admin/payment/edit/" not in listing
+
+
+# ---------- Імпорт залишків ----------
+
+
+def stock_xlsx(rows):
+    import io
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    for row in rows:
+        wb.active.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+async def stock_of(session, sku):
+    from app.models import Variant
+
+    session.expire_all()
+    return await session.scalar(select(Variant.stock).where(Variant.sku == sku))
+
+
+async def test_import_page_requires_login(admin_client):
+    r = await admin_client.get("/admin/import-stock")
+    assert r.status_code in (302, 303)
+
+
+async def test_import_page_form(admin_client):
+    await login(admin_client)
+
+    r = await admin_client.get("/admin/import-stock")
+
+    assert r.status_code == 200
+    assert "Імпорт залишків" in r.text
+    assert 'type="file"' in r.text
+    assert "Перевірити" in r.text
+
+
+async def test_import_check_then_apply(admin_client, session, make_product):
+    import re
+
+    await make_product("Рюкзак", slug="r", variants=[{"sku": "K-1", "color": "Синій", "price": Decimal("100"), "stock": 1}])
+    await login(admin_client)
+    content = stock_xlsx([["Артикул", "Назва", "Залишок", "Ціна"], ["K-1", "Рюкзак", 8, 120], ["NEW-1", "Пенал новий", 3, 250]])
+
+    r = await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "check"},
+        files={"file": ("stan.xlsx", content, XLSX)},
+    )
+
+    assert r.status_code == 200, r.text
+    assert "Перевірка: нічого не збережено" in r.text
+    assert "Рюкзак / Синій" in r.text
+    assert "Пенал новий" in r.text
+    assert await stock_of(session, "K-1") == 1
+
+    # Файл уже перевірено: «Застосувати» працює без повторного вибору файла.
+    token = re.search(r'name="content_b64" value="([^"]+)"', r.text).group(1)
+    r = await admin_client.post(
+        "/admin/import-stock", data={"action": "apply", "content_b64": token, "filename": "stan.xlsx"}
+    )
+
+    assert "Застосовано" in r.text
+    assert await stock_of(session, "K-1") == 8
+    from app.models import Product
+
+    new = await session.scalar(select(Product).where(Product.name == "Пенал новий"))
+    assert new is not None and new.is_published is False
+
+
+async def test_import_zero_missing(admin_client, session, make_product):
+    await make_product("Рюкзак", slug="r", variants=[
+        {"sku": "K-1", "price": Decimal("100"), "stock": 1},
+        {"sku": "GONE", "price": Decimal("100"), "stock": 5},
+    ])
+    await login(admin_client)
+
+    await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "apply", "zero_missing": "on"},
+        files={"file": ("stan.xlsx", stock_xlsx([["Артикул", "Залишок"], ["K-1", 2]]), XLSX)},
+    )
+
+    assert await stock_of(session, "GONE") == 0
+
+
+async def test_import_bad_file_shows_error(admin_client):
+    await login(admin_client)
+
+    r = await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "check"},
+        files={"file": ("stan.xlsx", stock_xlsx([["Назва", "Ціна"], ["Пенал", 1]]), XLSX)},
+    )
+
+    assert r.status_code == 200
+    assert "Не знайдено рядок заголовків" in r.text
+
+
+async def test_import_without_file(admin_client):
+    await login(admin_client)
+
+    r = await admin_client.post("/admin/import-stock", data={"action": "check"})
+
+    assert "Оберіть файл" in r.text
+
+
+async def test_import_link_in_menu(admin_client):
+    await login(admin_client)
+    r = await admin_client.get("/admin/order/list")
+    assert "/admin/import-stock" in r.text

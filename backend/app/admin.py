@@ -4,18 +4,23 @@
 Если пароль не задан, войти нельзя.
 """
 
+import base64
 import secrets
+from pathlib import Path
 
-from sqladmin import Admin, ModelView
+from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin.authentication import AuthenticationBackend
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
 from wtforms import SelectField
 
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Category, Order, Payment, Product, ProductImage, Variant
-from app.models.payments import PAYMENT_STATUS_LABELS
 from app.models.orders import ORDER_STATUS_LABELS
+from app.models.payments import PAYMENT_STATUS_LABELS
+from app.stock_import.parser import ImportFormatError, parse, read_rows
+from app.stock_import.service import import_stock
 
 
 class AdminAuth(AuthenticationBackend):
@@ -261,13 +266,67 @@ class PaymentAdmin(ModelView, model=Payment):
     }
 
 
+MAX_IMPORT_BYTES = 20 * 1024 * 1024
+# Перевірений файл повертаємо у формі, щоб «Застосувати» працювало без повторного вибору.
+MAX_EMBED_BYTES = 5 * 1024 * 1024
+
+
+class StockImportView(BaseView):
+    """Сторінка «Імпорт залишків»: файл з Торгсофту → залишки й ціни на сайті."""
+
+    name = "Імпорт залишків"
+    icon = "fa-solid fa-file-import"
+    session_maker = SessionLocal  # у тестах підміняється, як і в інших розділах
+
+    @expose("/import-stock", methods=["GET", "POST"])
+    async def import_stock(self, request: Request):
+        ctx: dict = {"report": None, "error": None, "content_b64": "", "filename": "", "zero_missing": False}
+        if request.method == "POST":
+            ctx.update(await self._handle(request))
+        return await self.templates.TemplateResponse(request, "import_stock.html", ctx)
+
+    async def _handle(self, request: Request) -> dict:
+        form = await request.form()
+        zero_missing = form.get("zero_missing") == "on"
+        apply = form.get("action") == "apply"
+        upload = form.get("file")
+        result: dict = {"zero_missing": zero_missing}
+
+        if isinstance(upload, StarletteUploadFile) and upload.filename:
+            filename, content = upload.filename, await upload.read(MAX_IMPORT_BYTES + 1)
+        elif form.get("content_b64"):
+            filename = str(form.get("filename") or "file.xlsx")
+            try:
+                content = base64.b64decode(str(form["content_b64"]), validate=True)
+            except ValueError:
+                return result | {"error": "Файл пошкоджено, оберіть його ще раз"}
+        else:
+            return result | {"error": "Оберіть файл"}
+        if len(content) > MAX_IMPORT_BYTES:
+            return result | {"error": "Файл завеликий (більше 20 МБ)"}
+
+        try:
+            parsed = parse(read_rows(filename, content))
+        except ImportFormatError as e:
+            return result | {"error": str(e)}
+
+        async with self.session_maker() as session:
+            report = await import_stock(session, parsed, apply=apply, zero_missing=zero_missing)
+        result["report"] = report
+        if not apply and len(content) <= MAX_EMBED_BYTES:
+            result |= {"content_b64": base64.b64encode(content).decode(), "filename": filename}
+        return result
+
+
 def setup_admin(app) -> Admin:
     admin = Admin(
         app,
         session_maker=SessionLocal,
         title="Адмінка",
         authentication_backend=AdminAuth(secret_key=settings.secret_key),
+        templates_dir=str(Path(__file__).parent / "templates"),
     )
     for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
         admin.add_view(view)
+    admin.add_view(StockImportView)
     return admin
