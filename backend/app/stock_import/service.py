@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Category, Product, Variant
+from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.stock_import.parser import ParsedFile, RowError, StockRow
 from app.text import slugify
 
@@ -27,6 +27,15 @@ class Change:
 
 
 @dataclass
+class Reserved:
+    """Товар у оплачених, ще не відправлених замовленнях сайту."""
+
+    label: str
+    qty: int
+    orders: list[str]
+
+
+@dataclass
 class ImportReport:
     applied: bool
     updated: int = 0
@@ -37,6 +46,7 @@ class ImportReport:
     changes: list[Change] = field(default_factory=list)
     new_products: list[str] = field(default_factory=list)
     errors: list[RowError] = field(default_factory=list)
+    reserved: list[Reserved] = field(default_factory=list)
 
 
 # Підбір категорії для нового товару за першими словами назви: менеджеру лишається перевірити й опублікувати.
@@ -156,11 +166,34 @@ async def import_stock(
                 v.stock = 0
                 report.zeroed += 1
 
+    report.reserved = await _reserved(session, seen)
+
     if apply:
         await session.commit()
     else:
         await session.rollback()
     return report
+
+
+async def _reserved(session: AsyncSession, variant_ids: set[int]) -> list[Reserved]:
+    """Оплачені, але не відправлені замовлення з товарами з файлу: якщо продаж ще не проведено
+    в Торгсофті, файл повертає ці штуки в залишок — менеджер має знати про це."""
+    if not variant_ids:
+        return []
+    rows = await session.execute(
+        select(Variant, OrderItem.qty, Order.number)
+        .join(OrderItem, OrderItem.variant_id == Variant.id)
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(Variant.id.in_(variant_ids), Order.status.in_([OrderStatus.paid, OrderStatus.processing]))
+        .options(selectinload(Variant.product))
+        .order_by(Variant.id, Order.number)
+    )
+    by_variant: dict[int, Reserved] = {}
+    for variant, qty, number in rows:
+        r = by_variant.setdefault(variant.id, Reserved(_label(variant), 0, []))
+        r.qty += qty
+        r.orders.append(number)
+    return list(by_variant.values())
 
 
 def _label(v: Variant) -> str:

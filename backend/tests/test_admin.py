@@ -577,3 +577,24 @@ async def test_product_admin_links_to_photos_page(admin_client, make_product):
     assert f"/admin/product-photos/{product.id}" in r.text
     r = await admin_client.get("/admin/product/list")
     assert f"/admin/product-photos/{product.id}" in r.text
+
+
+async def test_import_page_shows_reserved_warning(admin_client, session, make_product):
+    from app.models import Order, OrderItem
+
+    p = await make_product("Термос", slug="t", variants=[{"sku": "T-1", "price": Decimal("500"), "stock": 1}])
+    order = Order(number="10009", token="x", status="paid", customer_name="О", customer_phone="+380671234567",
+                  delivery_method="pickup", total=Decimal("500"))
+    order.items.append(OrderItem(variant_id=p.variants[0].id, product_name="Термос", price=Decimal("500"), qty=1))
+    session.add(order)
+    await session.commit()
+    await login(admin_client)
+
+    r = await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "check"},
+        files={"file": ("s.csv", "Артикул;Залишок\nT-1;2\n".encode(), "text/csv")},
+    )
+
+    assert "вже оплачені на сайті" in r.text
+    assert "№10009" in r.text

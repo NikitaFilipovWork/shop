@@ -186,3 +186,23 @@ def test_slugify():
     assert slugify("Термос «Axent» 0,5 л!") == "termos-axent-0-5-l"
     assert slugify("Щоденник Їжачок") == "shchodennyk-yizhachok"
     assert slugify("???") == "tovar"
+
+
+async def test_warns_about_paid_not_shipped_orders(session, make_product):
+    """Оплачене на сайті, але ще не відправлене: Торгсофт може ще рахувати цей товар на складі."""
+    from app.models import Order, OrderItem
+
+    p = await existing(make_product)
+    k1 = p.variants[0]
+    for number, status in (("10001", "paid"), ("10002", "shipped"), ("10003", "processing")):
+        order = Order(
+            number=number, token=number, status=status, customer_name="О", customer_phone="+380671234567",
+            delivery_method="pickup", total=D("1"),
+        )
+        order.items.append(OrderItem(variant_id=k1.id, product_name="Рюкзак", price=D("1"), qty=1))
+        session.add(order)
+    await session.commit()
+
+    report = await import_stock(session, parsed(StockRow(line=2, sku="K-1", stock=5)), apply=False)
+
+    assert [(r.label, r.qty, r.orders) for r in report.reserved] == [("Рюкзак Kite / Синій", 2, ["10001", "10003"])]
