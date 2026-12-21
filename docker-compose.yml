@@ -1,3 +1,6 @@
+# Запуск усього магазину на своєму комп'ютері:  docker compose up --build
+# Сайт: http://localhost:8080   Адмінка: http://localhost:8080/admin
+# Це для перегляду й розробки, не для інтернету: пароль адмінки за замовчуванням простий.
 services:
   db:
     image: postgres:17
@@ -14,6 +17,31 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://shop:shop@db:5432/shop
+      SEED: "1"  # тестові товари (наявні не дублюються)
+      SECRET_KEY: ${SECRET_KEY:-local-docker-only}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      SITE_URL: http://localhost:8080
+      API_URL: http://localhost:8080
+      LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}
+      LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+
+  web:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
 
 volumes:
   pgdata:

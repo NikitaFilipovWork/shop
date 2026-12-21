@@ -5,8 +5,28 @@
 ```
 backend/    FastAPI + SQLAlchemy (async) + Alembic
 frontend/   React + TypeScript (Vite)
-docker-compose.yml   PostgreSQL для разработки
+docker-compose.yml   весь магазин в Docker (база, API, сайт)
 ```
+
+## Быстрый запуск: всё в Docker (посмотреть и потыкать)
+
+Нужен только Docker Desktop (запущенный). В папке проекта:
+
+```powershell
+docker compose up --build
+```
+
+Первый раз сборка займёт несколько минут. Потом:
+
+- Сайт: http://localhost:8080
+- Админка: http://localhost:8080/admin — логин `admin`, пароль `admin` (только для своего компьютера!)
+- Тестовые товары добавляются сами.
+
+Остановить: `Ctrl+C` или `docker compose down`. Данные базы сохраняются между запусками;
+стереть всё и начать с нуля: `docker compose down -v`.
+
+Онлайн-оплата в таком запуске выключена (нет ключей LiqPay): кнопка «Оплатити» покажет
+«Онлайн-оплата тимчасово недоступна». Нова Пошта работает, если есть интернет.
 
 ## Запуск для разработки
 
