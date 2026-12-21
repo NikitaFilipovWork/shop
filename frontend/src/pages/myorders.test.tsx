@@ -128,3 +128,17 @@ describe('підказки в пошуку', () => {
     expect(location()).toBe('/catalog?q=термос')
   })
 })
+
+describe('відправлене замовлення', () => {
+  it('показує ТТН з посиланням на відстеження Нової Пошти', async () => {
+    installFakeApi((u) =>
+      u.pathname === `/api/orders/${createdOrder.token}`
+        ? { body: { ...orderView, status: 'shipped', payment_status: 'success', ttn: '20450012345678' } }
+        : undefined,
+    )
+    renderApp(`/order/${createdOrder.token}`)
+    const link = await screen.findByRole('link', { name: /20450012345678/ })
+    expect(link).toHaveAttribute('href', 'https://novaposhta.ua/tracking/?cargo_number=20450012345678')
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+})

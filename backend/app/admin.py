@@ -9,9 +9,9 @@ import secrets
 from pathlib import Path
 
 from markupsafe import Markup
-from sqladmin import Admin, BaseView, ModelView, expose
+from sqladmin import Admin, BaseView, ModelView, action, expose
 from sqladmin.authentication import AuthenticationBackend
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
@@ -21,7 +21,7 @@ from wtforms import SelectField
 from app import media, photos
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Category, Order, Payment, Product, ProductImage, Variant
+from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
 from app.models.orders import ORDER_STATUS_LABELS
 from app.models.payments import PAYMENT_STATUS_LABELS
 from app.stock_import.parser import ImportFormatError, parse, read_rows
@@ -71,6 +71,44 @@ def _photos_link(product: Product, _attr=None) -> Markup:
     return Markup('<a href="/admin/product-photos/{}">Фото товару</a>').format(product.id)
 
 
+class ChoiceFilter:
+    """Фільтр у бічній панелі списку: кілька готових варіантів з українськими назвами.
+    choices: значення в адресі → (підпис, умова SQL)."""
+
+    has_operator = False
+    template = "sqladmin/filters/lookup_filter.html"
+
+    def __init__(self, title: str, parameter_name: str, choices: dict):
+        self.title = title
+        self.parameter_name = parameter_name
+        self.choices = choices
+
+    async def lookups(self, request, model, run_query) -> list[tuple[str, str]]:
+        return [(key, label) for key, (label, _cond) in self.choices.items()]
+
+    async def get_filtered_query(self, query, value, model):
+        if value in self.choices:
+            return query.where(self.choices[value][1])
+        return query
+
+
+def _pks(request: Request) -> list[int]:
+    return [int(pk) for pk in request.query_params.get("pks", "").split(",") if pk.strip().isdigit()]
+
+
+def _back(request: Request) -> RedirectResponse:
+    return RedirectResponse(request.headers.get("referer") or str(request.url_for("admin:list", identity="product")), status_code=303)
+
+
+async def _set_products(view, request: Request, **values) -> RedirectResponse:
+    ids = _pks(request)
+    if ids:
+        async with view.session_maker() as session:
+            await session.execute(update(Product).where(Product.id.in_(ids)).values(**values))
+            await session.commit()
+    return _back(request)
+
+
 class ProductAdmin(ModelView, model=Product):
     name = "Товар"
     name_plural = "Товари"
@@ -87,6 +125,34 @@ class ProductAdmin(ModelView, model=Product):
     column_searchable_list = [Product.name, Product.slug, Product.brand]
     column_sortable_list = [Product.id, Product.name, Product.is_published, Product.is_featured]
     column_default_sort = [(Product.id, True)]
+    page_size = 50
+    page_size_options = [50, 100, 200]
+    # Після імпорту: «Приховані» + «Без категорії» → позначити → «Категорія…» з публікацією.
+    column_filters = [
+        ChoiceFilter(
+            "Продавати на сайті",
+            "is_published",
+            {"true": ("Так", Product.is_published.is_(True)), "false": ("Ні (приховані)", Product.is_published.is_(False))},
+        ),
+        ChoiceFilter(
+            "Категорія",
+            "category",
+            {"none": ("Без категорії", Product.category_id.is_(None)), "set": ("З категорією", Product.category_id.is_not(None))},
+        ),
+        ChoiceFilter(
+            "Фото",
+            "photos",
+            {"none": ("Без фото", ~Product.images.any()), "has": ("З фото", Product.images.any())},
+        ),
+        ChoiceFilter(
+            "Наявність",
+            "stock",
+            {
+                "in": ("Є в наявності", Product.variants.any(Variant.stock > 0)),
+                "out": ("Немає", ~Product.variants.any(Variant.stock > 0)),
+            },
+        ),
+    ]
     form_columns = [
         Product.name,
         Product.slug,
@@ -114,6 +180,28 @@ class ProductAdmin(ModelView, model=Product):
         Product.created_at: "Створено",
         Product.updated_at: "Змінено",
     }
+
+    # Масові дії: позначити товари галочками → «Дії».
+    @action("publish", "Показати на сайті")
+    async def publish(self, request: Request):
+        return await _set_products(self, request, is_published=True)
+
+    @action("unpublish", "Сховати з сайту")
+    async def unpublish(self, request: Request):
+        return await _set_products(self, request, is_published=False)
+
+    @action("feature", "Показати на головній")
+    async def feature(self, request: Request):
+        return await _set_products(self, request, is_featured=True)
+
+    @action("unfeature", "Прибрати з головної")
+    async def unfeature(self, request: Request):
+        return await _set_products(self, request, is_featured=False)
+
+    @action("set-category", "Категорія…", add_in_detail=False)
+    async def set_category(self, request: Request):
+        pks = ",".join(map(str, _pks(request)))
+        return RedirectResponse(f"{request.url_for('admin:view-set_category')}?pks={pks}", status_code=303)
 
 
 class VariantAdmin(ModelView, model=Variant):
@@ -214,11 +302,20 @@ class OrderAdmin(ModelView, model=Order):
         Order.items,
         Order.total,
         Order.comment,
+        Order.np_ttn,
         Order.manager_note,
+    ]
+    column_filters = [
+        ChoiceFilter("Статус", "status", {k.value: (v, Order.status == k.value) for k, v in ORDER_STATUS_LABELS.items()}),
+        ChoiceFilter(
+            "Доставка",
+            "delivery",
+            {"nova_poshta": ("Нова Пошта", Order.delivery_method == "nova_poshta"), "pickup": ("Самовивіз", Order.delivery_method == "pickup")},
+        ),
     ]
     column_formatters = {Order.status: _status_label, Order.delivery_method: _delivery_label}
     column_formatters_detail = {Order.status: _status_label, Order.delivery_method: _delivery_label}
-    form_columns = [Order.status, Order.manager_note]
+    form_columns = [Order.status, Order.np_ttn, Order.manager_note]
     form_overrides = {"status": SelectField}
     form_args = {"status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"}}
     column_labels = {
@@ -234,8 +331,28 @@ class OrderAdmin(ModelView, model=Order):
         Order.items: "Товари",
         Order.total: "Сума, грн",
         Order.comment: "Коментар покупця",
-        Order.manager_note: "Нотатка менеджера (ТТН тощо)",
+        Order.np_ttn: "ТТН Нової Пошти (покупець побачить її на сайті)",
+        Order.manager_note: "Нотатка менеджера (бачите лише ви)",
     }
+
+    async def on_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
+        ttn = "".join(ch for ch in str(data.get("np_ttn") or "") if ch.isdigit())
+        data["np_ttn"] = ttn or None
+        # Оплачене замовлення скасували — товар повертається в залишок (його списали при оплаті).
+        # Повернули скасування — списуємо знову. Лише на переході статусу, щоб не рахувати двічі.
+        new = data.get("status")
+        if session is None or model.paid_at is None or new is None or new == model.status:
+            return
+        if new == OrderStatus.cancelled:
+            sign = 1
+        elif model.status == OrderStatus.cancelled:
+            sign = -1
+        else:
+            return
+        items = await session.scalars(select(OrderItem).where(OrderItem.order_id == model.id))
+        qty = {i.variant_id: i.qty for i in items if i.variant_id is not None}
+        for variant in await session.scalars(select(Variant).where(Variant.id.in_(qty)).order_by(Variant.id)):
+            variant.stock = max(0, variant.stock + sign * qty[variant.id])
 
 
 def _payment_status_label(model, _attr) -> str:
@@ -443,11 +560,76 @@ class ProductPhotosView(BaseView):
         return errors
 
 
+class SetCategoryView(BaseView):
+    """Масово призначити категорію позначеним товарам (і одразу показати їх на сайті)."""
+
+    name = "Категорія для товарів"
+    session_maker = SessionLocal
+
+    def is_visible(self, request: Request) -> bool:
+        return False
+
+    @expose("/set-category", methods=["GET", "POST"])
+    async def set_category(self, request: Request):
+        if request.method == "POST":
+            form = await request.form()
+            ids = [int(pk) for pk in str(form.get("pks", "")).split(",") if pk.strip().isdigit()]
+            raw = str(form.get("category_id") or "")
+            values: dict = {"category_id": int(raw) if raw.isdigit() else None}
+            if form.get("publish") == "on":
+                values["is_published"] = True
+            if ids:
+                async with self.session_maker() as session:
+                    await session.execute(update(Product).where(Product.id.in_(ids)).values(**values))
+                    await session.commit()
+            return RedirectResponse(str(request.url_for("admin:list", identity="product")), status_code=303)
+
+        ids = _pks(request)
+        async with self.session_maker() as session:
+            categories = list(await session.scalars(select(Category).order_by(Category.sort_order, Category.name)))
+            names = list(await session.scalars(select(Product.name).where(Product.id.in_(ids)).order_by(Product.name)))
+        ctx = {"pks": ",".join(map(str, ids)), "categories": categories, "names": names, "count": _count_label(len(names))}
+        return await self.templates.TemplateResponse(request, "set_category.html", ctx)
+
+
+def _count_label(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        word = "товар"
+    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        word = "товари"
+    else:
+        word = "товарів"
+    return f"{n} {word}"
+
+
+def _ukrainian():
+    """Український переклад кнопок SQLAdmin: у пакеті його немає, тож підключаємо свій каталог."""
+    from io import BytesIO
+
+    from babel.messages.mofile import write_mo
+    from babel.messages.pofile import read_po
+    from babel.support import Translations
+    from sqladmin import i18n
+
+    po = Path(__file__).parent / "translations" / "admin_uk.po"
+    with po.open("rb") as f:
+        catalog = read_po(f, locale="uk")
+    mo = BytesIO()
+    write_mo(mo, catalog)
+    mo.seek(0)
+    i18n.translations["uk"] = Translations(mo, domain="admin")
+    if "uk" not in i18n.SUPPORTED_LOCALES:
+        i18n.SUPPORTED_LOCALES.append("uk")
+    # Мова адмінки завжди українська: не залежить від налаштувань браузера.
+    return i18n.I18nConfig(default_locale="uk", language_cookie_name=None, language_header_name=None)
+
+
 def setup_admin(app) -> Admin:
     admin = Admin(
         app,
         session_maker=SessionLocal,
         title="Адмінка",
+        i18n_config=_ukrainian(),
         authentication_backend=AdminAuth(secret_key=settings.secret_key),
         templates_dir=str(Path(__file__).parent / "templates"),
     )
@@ -456,4 +638,5 @@ def setup_admin(app) -> Admin:
     admin.add_view(StockImportView)
     admin.add_view(VivatPhotosView)
     admin.add_view(ProductPhotosView)
+    admin.add_view(SetCategoryView)
     return admin

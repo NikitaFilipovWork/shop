@@ -93,6 +93,7 @@ class OrderOut(BaseModel):
     total: Money
     items: list[OrderItemOut]
     delivery: DeliveryOut
+    ttn: str | None = None  # номер накладної Нової Пошти, коли відправили
 
 
 class StockProblem(BaseModel):

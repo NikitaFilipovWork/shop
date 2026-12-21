@@ -1,0 +1,195 @@
+# Український переклад інтерфейсу SQLAdmin (у пакеті його немає).
+msgid ""
+msgstr ""
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Please correct the errors below."
+msgstr "Виправте, будь ласка, помилки нижче."
+
+msgid "Validation error"
+msgstr "Помилка в даних"
+
+msgid "List"
+msgstr "Список"
+
+msgid "Details"
+msgstr "Докладно"
+
+msgid "Create"
+msgstr "Створення"
+
+msgid "Edit"
+msgstr "Змінити"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "Export"
+msgstr "Експорт"
+
+msgid "Import"
+msgstr "Імпорт"
+
+msgid "Access"
+msgstr "Доступ"
+
+msgid "Page"
+msgstr "Сторінка"
+
+msgid "Permissions"
+msgstr "Права доступу"
+
+msgid "You are not allowed to grant: %(permissions)s"
+msgstr "Ви не можете надати такі права: %(permissions)s"
+
+msgid "New %(name)s"
+msgstr "Додати: %(name)s"
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgid "Save and continue editing"
+msgstr "Зберегти й продовжити"
+
+msgid "Save and add another"
+msgstr "Зберегти й додати ще"
+
+msgid "Column"
+msgstr "Поле"
+
+msgid "Value"
+msgstr "Значення"
+
+msgid "Go Back"
+msgstr "Назад"
+
+msgid "Edit %(name)s"
+msgstr "Змінити: %(name)s"
+
+msgid "Save as new"
+msgstr "Зберегти як новий"
+
+msgid "Logout"
+msgstr "Вийти"
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Import CSV"
+msgstr "Імпорт CSV"
+
+msgid "You are not authorized to view these records."
+msgstr "У вас немає прав переглядати ці записи."
+
+msgid "Actions"
+msgstr "Дії"
+
+msgid "Delete selected items"
+msgstr "Видалити вибрані"
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "Select all"
+msgstr "Вибрати всі"
+
+msgid "Select item"
+msgstr "Вибрати"
+
+msgid "View"
+msgstr "Переглянути"
+
+msgid "Showing %(start)s to %(end)s of %(count)s items"
+msgstr "Показано %(start)s–%(end)s з %(count)s"
+
+msgid "prev"
+msgstr "назад"
+
+msgid "next"
+msgstr "далі"
+
+msgid "Show"
+msgstr "Показувати"
+
+msgid "%(size)s / Page"
+msgstr "по %(size)s"
+
+msgid "Filters"
+msgstr "Фільтри"
+
+msgid "Login to %(title)s"
+msgstr "Вхід: %(title)s"
+
+msgid "Username"
+msgstr "Логін"
+
+msgid "Enter username"
+msgstr "Введіть логін"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Login"
+msgstr "Увійти"
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Clear filter"
+msgstr "Скинути фільтр"
+
+msgid "Apply Filter"
+msgstr "Застосувати фільтр"
+
+msgid "Please confirm"
+msgstr "Підтвердіть"
+
+msgid "This will permanently delete %(name)s %(pk)s?"
+msgstr "Видалити назавжди: %(name)s %(pk)s?"
+
+msgid "The request failed"
+msgstr "Не вдалося виконати запит"
+
+msgid "Yes"
+msgstr "Так"
+
+msgid "Choose CSV file"
+msgstr "Оберіть CSV-файл"
+
+msgid "No file selected"
+msgstr "Файл не обрано"
+
+msgid "Skip invalid rows and continue import"
+msgstr "Пропустити хибні рядки й продовжити"
+
+msgid "Import progress"
+msgstr "Хід імпорту"
+
+msgid "%(processed)s/%(total)s rows processed"
+msgstr "Оброблено %(processed)s/%(total)s рядків"
+
+msgid "Import result"
+msgstr "Результат імпорту"
+
+msgid "Missed rows"
+msgstr "Пропущені рядки"
+
+msgid "Download CSV"
+msgstr "Завантажити CSV"
+
+msgid "Download TXT"
+msgstr "Завантажити TXT"
+
+msgid "Refresh list"
+msgstr "Оновити список"

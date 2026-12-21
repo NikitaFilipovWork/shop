@@ -53,7 +53,9 @@ class Order(TimestampMixin, Base):
     customer_phone: Mapped[str] = mapped_column(String(20), index=True)
     customer_email: Mapped[str | None] = mapped_column(String(200))
     comment: Mapped[str] = mapped_column(Text, default="")  # від покупця
-    manager_note: Mapped[str] = mapped_column(Text, default="")  # для себе: ТТН, домовленості
+    manager_note: Mapped[str] = mapped_column(Text, default="")  # для себе: домовленості
+    # Номер накладної Нової Пошти: покупець бачить його на сторінці замовлення з посиланням на відстеження.
+    np_ttn: Mapped[str | None] = mapped_column(String(20))
 
     delivery_method: Mapped[str] = mapped_column(String(20))
     np_city_ref: Mapped[str | None] = mapped_column(String(64))

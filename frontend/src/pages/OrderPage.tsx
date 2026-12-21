@@ -120,7 +120,22 @@ export function OrderPage() {
         <p>
           Статус: <strong>{STATUS[order.status] ?? order.status}</strong>
         </p>
-        {paid && <p className="notice notice--ok">Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом.</p>}
+        {order.ttn ? (
+          <p className="notice notice--ok">
+            Замовлення відправлено Новою Поштою. Номер накладної:{' '}
+            <a
+              href={`https://novaposhta.ua/tracking/?cargo_number=${encodeURIComponent(order.ttn)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-strong"
+            >
+              {order.ttn}
+            </a>{' '}
+            — натисніть, щоб відстежити посилку.
+          </p>
+        ) : (
+          paid && <p className="notice notice--ok">Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом.</p>
+        )}
         {waiting && (
           <p className="notice" role="status">
             Перевіряємо оплату… Зазвичай це займає кілька секунд.

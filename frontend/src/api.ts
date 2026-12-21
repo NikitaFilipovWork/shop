@@ -91,6 +91,8 @@ export type OrderView = {
   total: number
   items: { product_name: string; variant_label: string; price: number; qty: number }[]
   delivery: { method: string; city_name: string | null; warehouse_name: string | null }
+  /** Номер накладної Нової Пошти — з'являється, коли менеджер відправив замовлення. */
+  ttn?: string | null
 }
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {

@@ -65,6 +65,7 @@ async def get_order(session: Session, token: str) -> OrderOut:
             city_name=order.np_city_name,
             warehouse_name=order.np_warehouse_name,
         ),
+        ttn=order.np_ttn,
     )
 
 

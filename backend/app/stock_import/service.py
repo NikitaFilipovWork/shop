@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Product, Variant
+from app.models import Category, Product, Variant
 from app.stock_import.parser import ParsedFile, RowError, StockRow
 from app.text import slugify
 
@@ -37,6 +37,29 @@ class ImportReport:
     changes: list[Change] = field(default_factory=list)
     new_products: list[str] = field(default_factory=list)
     errors: list[RowError] = field(default_factory=list)
+
+
+# Підбір категорії для нового товару за першими словами назви: менеджеру лишається перевірити й опублікувати.
+# Ключ — початок слова в назві товару, значення — початки назв категорій, у яких шукаємо.
+CATEGORY_HINTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("рюкзак", "ранец", "ранець"), ("рюкзак",)),
+    (("пенал",), ("пенал",)),
+    (("термокружк", "термочашк", "термос"), ("термос",)),
+    (("пляшк", "бутилк", "бутылк"), ("пляшк",)),
+    (("сумк", "шопер", "бананк"), ("сумк",)),
+]
+
+
+async def _guess_category(session: AsyncSession, name: str, cache: dict) -> int | None:
+    if "categories" not in cache:
+        cache["categories"] = [(c.id, c.name.casefold()) for c in await session.scalars(select(Category))]
+    words = name.casefold().replace("-", " ").split()
+    for word_starts, category_starts in CATEGORY_HINTS:
+        if any(w.startswith(word_starts) for w in words):
+            for cid, cname in cache["categories"]:
+                if cname.startswith(category_starts):
+                    return cid
+    return None
 
 
 def _key(row: StockRow) -> str:
@@ -76,6 +99,7 @@ async def import_stock(
     }
     slugs = set(await session.scalars(select(Product.slug)))
     new_by_name: dict[str, Product] = {}
+    guesses: dict = {}
     seen: set[int] = set()
 
     def find(row: StockRow) -> Variant | None:
@@ -105,7 +129,10 @@ async def import_stock(
         product = models.get(row.model_id) if row.model_id is not None else new_by_name.get(row.name.casefold())
         if product is None:
             slug = _unique_slug(slugify(row.name), slugs)
-            product = Product(name=row.name, slug=slug, is_published=False, torgsoft_model_id=row.model_id)
+            product = Product(
+                name=row.name, slug=slug, is_published=False, torgsoft_model_id=row.model_id,
+                category_id=await _guess_category(session, row.name, guesses),
+            )
             session.add(product)
             report.created_products += 1
             report.new_products.append(row.name)
