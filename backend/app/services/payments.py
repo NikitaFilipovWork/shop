@@ -37,6 +37,16 @@ class BadSignature(Exception):
 
 
 @dataclass
+class CallbackResult:
+    """Що сталося після callback: для сповіщення менеджеру."""
+
+    order: Order | None = None
+    payment: Payment | None = None
+    newly_paid: bool = False  # замовлення щойно стало оплаченим
+    problem: bool = False  # гроші прийшли, але щось не так — треба розібратися
+
+
+@dataclass
 class CheckoutForm:
     action: str
     data: str
@@ -75,7 +85,7 @@ async def start_payment(session: AsyncSession, order: Order) -> CheckoutForm:
     return CheckoutForm(liqpay.CHECKOUT_URL, data, liqpay.sign(data, settings.liqpay_private_key))
 
 
-async def handle_callback(session: AsyncSession, data: str, signature: str) -> None:
+async def handle_callback(session: AsyncSession, data: str, signature: str) -> CallbackResult:
     if not settings.liqpay_private_key or not liqpay.verify(data, signature, settings.liqpay_private_key):
         raise BadSignature
     params = liqpay.decode(data)
@@ -85,7 +95,7 @@ async def handle_callback(session: AsyncSession, data: str, signature: str) -> N
     )
     if payment is None:
         log.warning("LiqPay callback для невідомого платежу: %s", params.get("order_id"))
-        return
+        return CallbackResult()
 
     status = str(params.get("status", ""))
     # Цей самий платіж уже підтверджено раніше (LiqPay шле callback повторно) — нічого не робимо.
@@ -100,21 +110,27 @@ async def handle_callback(session: AsyncSession, data: str, signature: str) -> N
     order = await session.scalar(
         select(Order).where(Order.id == payment.order_id).options(selectinload(Order.items)).with_for_update()
     )
+    result = CallbackResult(order=order, payment=payment)
     if status in _paid_statuses() and not was_paid:
         amount_ok = Decimal(str(params.get("amount", 0))) == order.total and params.get("currency") == "UAH"
         if not amount_ok:
             log.error("LiqPay: сума не збігається, замовлення %s: %s", order.number, params.get("amount"))
             payment.error = "Сума або валюта не збігається із замовленням"
+            result.problem = True
         elif order.status == OrderStatus.cancelled:
             log.error("LiqPay: оплачено скасоване замовлення %s", order.number)
             payment.error = "Оплачено скасоване замовлення: потрібно повернути кошти покупцю"
+            result.problem = True
         elif order.paid_at is not None:
             log.error("LiqPay: повторна оплата замовлення %s (%s)", order.number, payment.liqpay_order_id)
             payment.error = "Повторна оплата вже оплаченого замовлення: потрібно повернути кошти покупцю"
+            result.problem = True
         else:
             await _mark_paid(session, order)
+            result.newly_paid = True
 
     await session.commit()
+    return result
 
 
 async def _mark_paid(session: AsyncSession, order: Order) -> None:

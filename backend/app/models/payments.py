@@ -8,7 +8,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.models.catalog import TimestampMixin
 
-
 PAYMENT_STATUS_LABELS = {
     "created": "форма відкрита, оплати ще немає",
     "success": "оплачено",

@@ -1,10 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import notifications, telegram
 from app.db import get_session
-from app.schemas.orders import CheckoutFormOut, DeliveryOut, OrderCreated, OrderIn, OrderItemOut, OrderOut
+from app.schemas.orders import (
+    CheckoutFormOut,
+    DeliveryOut,
+    OrderCreated,
+    OrderIn,
+    OrderItemOut,
+    OrderOut,
+)
 from app.services import orders, payments
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -13,7 +21,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 
 
 @router.post("", status_code=201)
-async def create_order(session: Session, data: OrderIn) -> OrderCreated:
+async def create_order(session: Session, data: OrderIn, background: BackgroundTasks) -> OrderCreated:
     try:
         order = await orders.create_order(session, data)
     except orders.NotEnoughStock as e:
@@ -24,6 +32,7 @@ async def create_order(session: Session, data: OrderIn) -> OrderCreated:
                 "items": [p.model_dump() for p in e.problems],
             },
         ) from None
+    background.add_task(telegram.notify, notifications.new_order(order))
     return OrderCreated(number=order.number, token=order.token, status=order.status, total=order.total)
 
 

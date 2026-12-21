@@ -30,5 +30,9 @@ class Settings(BaseSettings):
     site_url: str = "http://localhost:5173"
     api_url: str = "http://localhost:8000"
 
+    # Telegram: сповіщення менеджеру (див. app/telegram.py). Порожній токен = вимкнено.
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
 
 settings = Settings()
