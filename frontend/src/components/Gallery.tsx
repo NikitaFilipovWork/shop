@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ChevronIcon, ProductGlyph } from './icons'
 
-type Image = { url: string; variant_id: number | null }
+type Image = { url: string; thumb?: string | null; variant_id: number | null }
 
 /** Галерея як у великих магазинах: головне фото, стрілки, мініатюри, свайп на телефоні.
  *  activeVariant — обраний колір: якщо в нього є своє фото, показуємо його. */
@@ -80,7 +80,7 @@ export function Gallery({
               aria-pressed={i === index}
               onClick={() => go(i)}
             >
-              <img src={img.url} alt="" loading="lazy" />
+              <img src={img.thumb ?? img.url} alt="" loading="lazy" />
             </button>
           ))}
         </div>

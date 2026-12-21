@@ -1,10 +1,15 @@
 """Фото товарів на нашому сервері: папка settings.media_dir, адреса на сайті /media/...
 
-Фото з Vivat і завантажені вручну зберігаються однаково: products/<id товару>/<випадкове ім'я>.jpg
+Фото з Vivat і завантажені вручну зберігаються однаково, як у великих магазинах:
+- products/<id товару>/<випадкове ім'я>.webp — до 1600 px, для сторінки товару;
+- thumbs/products/<id товару>/<те саме ім'я>.webp — 480 px, для карток каталогу (швидко на телефоні).
 """
 
 import uuid
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -12,7 +17,11 @@ from fastapi.responses import FileResponse
 from app.config import settings
 
 URL_PREFIX = "/media/"
+THUMBS = "thumbs/"
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAIN_SIZE = 1600
+THUMB_SIZE = 480
+Image.MAX_IMAGE_PIXELS = 60_000_000  # захист від «бомб» — файлів, що розпаковуються в гігабайти
 
 
 def image_ext(content: bytes) -> str | None:
@@ -39,23 +48,49 @@ def _path(url: str) -> Path | None:
     return path if path.is_relative_to(root) and path != root else None
 
 
+def _webp(img: Image.Image, size: int) -> bytes:
+    img = img.copy()
+    img.thumbnail((size, size), Image.Resampling.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, "WEBP", quality=82, method=5)
+    return buf.getvalue()
+
+
 def save_image(product_id: int, content: bytes) -> str:
-    ext = image_ext(content)
-    if ext is None:
+    if image_ext(content) is None:
         raise ValueError("Це не фото (підходять JPG, PNG, WebP)")
     if len(content) > MAX_IMAGE_BYTES:
         raise ValueError("Фото завелике (більше 10 МБ)")
-    folder = _root() / "products" / str(product_id)
-    folder.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4().hex}{ext}"
-    (folder / name).write_bytes(content)
-    return f"{URL_PREFIX}products/{product_id}/{name}"
+    try:
+        img = Image.open(BytesIO(content))
+        img = ImageOps.exif_transpose(img)  # фото з телефона: повертаємо, як знято
+        img.load()
+    except Exception as e:  # Pillow на пошкоджених файлах кидає різне (OSError, SyntaxError, AttributeError…)
+        raise ValueError("Це не фото або файл пошкоджено") from e
+    img = img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") and "transparency" in img.info or img.mode in ("RGBA", "LA") else "RGB")
+
+    rel = f"products/{product_id}/{uuid.uuid4().hex}.webp"
+    for prefix, size in (("", MAIN_SIZE), (THUMBS, THUMB_SIZE)):
+        path = _root() / prefix / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(_webp(img, size))
+    return f"{URL_PREFIX}{rel}"
+
+
+def thumb_url(url: str) -> str:
+    """Адреса мініатюри для карток каталогу; для старих фото без мініатюри — саме фото."""
+    if not url.startswith(URL_PREFIX) or url.startswith(URL_PREFIX + THUMBS):
+        return url
+    thumb = URL_PREFIX + THUMBS + url.removeprefix(URL_PREFIX)
+    path = _path(thumb)
+    return thumb if path is not None and path.is_file() else url
 
 
 def delete_image(url: str) -> None:
-    path = _path(url)
-    if path is not None and path.is_file():
-        path.unlink()
+    for u in {url, thumb_url(url)}:
+        path = _path(u)
+        if path is not None and path.is_file():
+            path.unlink()
 
 
 router = APIRouter()
@@ -66,4 +101,4 @@ async def serve(name: str) -> FileResponse:
     path = _path(URL_PREFIX + name)
     if path is None or not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=604800"})
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})

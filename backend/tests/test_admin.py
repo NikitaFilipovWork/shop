@@ -405,7 +405,9 @@ def vivat_with(sku: str):
         if path == "/product/1":
             return httpx2.Response(200, text='<a href="/images/800x800/image/LKImages/a_01.jpg">')
         if path.endswith(".jpg"):
-            return httpx2.Response(200, content=b"\xff\xd8\xff photo")
+            from tests.images import JPEG
+
+            return httpx2.Response(200, content=JPEG)
         return httpx2.Response(404)
 
     return httpx2.MockTransport(handler)
@@ -487,8 +489,7 @@ async def test_import_check_does_not_start_photo_search(admin_client, fresh_phot
 
 # ---------- Фото товару вручну ----------
 
-JPEG = b"\xff\xd8\xff\xe0 photo"
-PNG = b"\x89PNG\r\n\x1a\n photo"
+from tests.images import JPEG, PNG  # noqa: E402
 
 
 async def images_of(session, product_id):

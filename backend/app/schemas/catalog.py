@@ -70,6 +70,7 @@ class VariantOut(BaseModel):
 
 class ImageOut(BaseModel):
     url: str
+    thumb: str | None = None  # 480 px — для мініатюр галереї
     variant_id: int | None
 
 

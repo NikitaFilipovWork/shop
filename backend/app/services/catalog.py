@@ -11,6 +11,7 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app import media
 from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.catalog import (
     CategoryOut,
@@ -164,7 +165,7 @@ def _to_list_item(p: Product) -> ProductListItem:
         in_stock=stock > 0,
         stock=stock,
         colors=list(colors.values()),
-        image=p.images[0].url if p.images else None,
+        image=media.thumb_url(p.images[0].url) if p.images else None,
         is_featured=p.is_featured,
         # Один варіант — покупець може додати товар у кошик прямо зі списку.
         variant_id=p.variants[0].id if len(p.variants) == 1 else None,
@@ -226,7 +227,7 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
             )
             for v in p.variants
         ],
-        images=[ImageOut(url=i.url, variant_id=i.variant_id) for i in p.images],
+        images=[ImageOut(url=i.url, thumb=media.thumb_url(i.url), variant_id=i.variant_id) for i in p.images],
     )
 
 
@@ -256,7 +257,7 @@ async def variants_brief(session: AsyncSession, ids: list[int]) -> list[VariantB
                 price=v.price,
                 old_price=v.old_price,
                 stock=v.stock,
-                image=image.url if image else None,
+                image=media.thumb_url(image.url) if image else None,
             )
         )
     return result

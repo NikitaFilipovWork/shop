@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app import photos, vivat
 from app.models import Product, ProductImage
+from tests.images import image_bytes
 
 D = Decimal
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -42,7 +43,7 @@ def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: b
             links = "".join(f'<a href="/images/800x800/image/LKImages/{sku}_{n:02}.jpg">' for n in range(1, known[sku] + 1))
             return httpx2.Response(200, text=links)
         if path.endswith(".jpg"):
-            return httpx2.Response(200, content=b"\xff\xd8\xff" + path.encode())
+            return httpx2.Response(200, content=image_bytes(color=(len(path) % 255, 10, 10)))
         return httpx2.Response(404)
 
     return httpx2.MockTransport(handler)

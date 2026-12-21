@@ -225,3 +225,29 @@ describe('оформлення запам’ятовує контакти', () =
     expect(screen.getByLabelText('Телефон')).toHaveValue('0671234567')
   })
 })
+
+describe('мініатюри галереї', () => {
+  it('використовують легкі мініатюри, головне фото — велике', async () => {
+    const { installFakeApi, backpackDetail: productDetail } = await import('../test/fakeApi')
+    installFakeApi((u) =>
+      u.pathname === `/api/products/${productDetail.slug}`
+        ? {
+            body: {
+              ...productDetail,
+              images: [
+                { url: '/media/a.webp', thumb: '/media/thumbs/a.webp', variant_id: null },
+                { url: '/media/b.webp', thumb: '/media/thumbs/b.webp', variant_id: null },
+              ],
+            },
+          }
+        : undefined,
+    )
+    const { renderApp } = await import('../test/render')
+    const { container } = renderApp(`/product/${productDetail.slug}`)
+    const { screen } = await import('@testing-library/react')
+    await screen.findByRole('button', { name: 'Фото 2 з 2' })
+    const srcs = [...container.querySelectorAll('.gallery img')].map((i) => i.getAttribute('src'))
+    expect(srcs[0]).toBe('/media/a.webp')
+    expect(srcs.slice(1)).toEqual(['/media/thumbs/a.webp', '/media/thumbs/b.webp'])
+  })
+})
