@@ -11,7 +11,7 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import notifications, telegram
+from app import mail, notifications, telegram
 from app.db import get_session
 from app.services import payments
 
@@ -24,6 +24,7 @@ def _notify(background: BackgroundTasks, result: payments.CallbackResult) -> Non
     # Сповіщення — після відповіді платіжному сервісу, щоб повільний Telegram її не затримував.
     if result.newly_paid:
         background.add_task(telegram.notify, notifications.order_paid(result.order))
+        background.add_task(mail.order_paid, result.order)
     elif result.problem:
         background.add_task(
             telegram.notify, notifications.payment_problem(result.order, result.payment)

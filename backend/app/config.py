@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Пошта для листів покупцю (оплату отримано, відправлено з ТТН). Порожній SMTP_HOST = вимкнено.
+    smtp_host: str = ""
+    smtp_port: int = 465  # 465 — SSL, 587 — STARTTLS
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # напр. «Ранець <shop@example.com>»; порожньо — SMTP_USER
+
     # Папка, де лежать фото товарів (на сайті — /media/...).
     media_dir: str = "media"
     # Каталог постачальника Vivat: звідси підтягуємо фото за артикулом (див. app/vivat.py).

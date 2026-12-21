@@ -42,7 +42,8 @@ def new_order(order: Order) -> str:
 
 
 def order_paid(order: Order) -> str:
-    mode = " (тестовий режим)" if settings.liqpay_sandbox else ""
+    # Тестовий режим буває лише в LiqPay; для monobank тестовий чи бойовий — визначає сам токен.
+    mode = " (тестовий режим)" if settings.payment_provider == "liqpay" and settings.liqpay_sandbox else ""
     return "\n".join(
         [
             f"✅ <b>Оплачено замовлення №{order.number}</b> — {money(order.total)}{mode}",

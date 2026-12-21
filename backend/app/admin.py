@@ -19,7 +19,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from wtforms import SelectField
 
-from app import media, photos, ratelimit
+from app import mail, media, photos, ratelimit
 from app.config import Settings, settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
@@ -373,6 +373,8 @@ class OrderAdmin(ModelView, model=Order):
         # Оплачене замовлення скасували — товар повертається в залишок (його списали при оплаті).
         # Повернули скасування — списуємо знову. Лише на переході статусу, щоб не рахувати двічі.
         new = data.get("status")
+        # Лист покупцю «відправлено» — лише в момент зміни статусу на «Відправлено» (після збереження).
+        request.state.just_shipped = new == OrderStatus.shipped and model.status != OrderStatus.shipped
         if session is None or model.paid_at is None or new is None or new == model.status:
             return
         if new == OrderStatus.cancelled:
@@ -385,6 +387,10 @@ class OrderAdmin(ModelView, model=Order):
         qty = {i.variant_id: i.qty for i in items if i.variant_id is not None}
         for variant in await session.scalars(select(Variant).where(Variant.id.in_(qty)).order_by(Variant.id)):
             variant.stock = max(0, variant.stock + sign * qty[variant.id])
+
+    async def after_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
+        if getattr(request.state, "just_shipped", False) and model.np_ttn:
+            await mail.order_shipped(model)
 
 
 def _payment_status_label(model, _attr) -> str:
