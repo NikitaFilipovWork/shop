@@ -1,0 +1,46 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_session
+from app.schemas.orders import DeliveryOut, OrderCreated, OrderIn, OrderItemOut, OrderOut
+from app.services import orders
+
+router = APIRouter(prefix="/orders", tags=["orders"])
+
+Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.post("", status_code=201)
+async def create_order(session: Session, data: OrderIn) -> OrderCreated:
+    try:
+        order = await orders.create_order(session, data)
+    except orders.NotEnoughStock as e:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Частини товарів немає в потрібній кількості",
+                "items": [p.model_dump() for p in e.problems],
+            },
+        ) from None
+    return OrderCreated(number=order.number, token=order.token, status=order.status, total=order.total)
+
+
+@router.get("/{token}")
+async def get_order(session: Session, token: str) -> OrderOut:
+    order = await orders.get_order_by_token(session, token)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Замовлення не знайдено")
+    return OrderOut(
+        number=order.number,
+        status=order.status,
+        total=order.total,
+        items=[
+            OrderItemOut(product_name=i.product_name, variant_label=i.variant_label, price=i.price, qty=i.qty)
+            for i in order.items
+        ],
+        delivery=DeliveryOut(
+            method=order.delivery_method, city_name=order.np_city_name, warehouse_name=order.np_warehouse_name
+        ),
+    )

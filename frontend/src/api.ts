@@ -1,0 +1,119 @@
+/** Звернення до бекенду (FastAPI). Типи повторюють схеми з backend/app/schemas/catalog.py. */
+import { useEffect, useState } from 'react'
+
+export type Category = { id: number; name: string; slug: string; parent_id: number | null }
+export type Color = { name: string; hex: string | null }
+
+export type ProductListItem = {
+  id: number
+  slug: string
+  name: string
+  brand: string | null
+  category_slug: string | null
+  price: number
+  old_price: number | null
+  in_stock: boolean
+  stock: number
+  colors: Color[]
+  image: string | null
+  is_featured: boolean
+}
+
+export type ProductPage = { items: ProductListItem[]; total: number; page: number; page_size: number }
+export type Facets = { brands: string[]; colors: Color[]; min_price: number | null; max_price: number | null }
+
+export type Variant = {
+  id: number
+  sku: string | null
+  color: string | null
+  color_hex: string | null
+  size: string | null
+  price: number
+  old_price: number | null
+  stock: number
+  in_stock: boolean
+}
+
+export type ProductDetail = {
+  id: number
+  slug: string
+  name: string
+  description: string
+  brand: string | null
+  category: { name: string; slug: string } | null
+  variants: Variant[]
+  images: { url: string; variant_id: number | null }[]
+}
+
+export class ApiError extends Error {
+  status: number
+  body: unknown
+  constructor(status: number, body?: unknown) {
+    super(`API ${status}`)
+    this.status = status
+    this.body = body
+  }
+}
+
+export async function postJson<T>(path: string, data: unknown): Promise<T> {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  const body: unknown = await r.json().catch(() => null)
+  if (!r.ok) throw new ApiError(r.status, body)
+  return body as T
+}
+
+// ---------- Замовлення й Нова Пошта ----------
+
+export type NpCity = { ref: string; name: string; area: string }
+export type NpWarehouse = { ref: string; name: string; number: string; kind: 'branch' | 'postomat' | 'other' }
+
+export type OrderRequest = {
+  customer: { name: string; phone: string; email: string | null }
+  delivery:
+    | { method: 'pickup' }
+    | { method: 'nova_poshta'; city_ref: string; city_name: string; warehouse_ref: string; warehouse_name: string }
+  comment: string
+  items: { variant_id: number; qty: number }[]
+}
+export type OrderCreated = { number: string; token: string; status: string; total: number }
+export type StockProblem = { variant_id: number; requested: number; available: number }
+export type OrderView = {
+  number: string
+  status: string
+  total: number
+  items: { product_name: string; variant_label: string; price: number; qty: number }[]
+  delivery: { method: string; city_name: string | null; warehouse_name: string | null }
+}
+
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(path, { signal })
+  if (!r.ok) throw new ApiError(r.status)
+  return (await r.json()) as T
+}
+
+type State<T> = { data: T | null; error: ApiError | Error | null; loading: boolean }
+
+/** Завантажити дані з API; при зміні адреси запит повторюється, старий скасовується. */
+export function useApi<T>(path: string | null): State<T> {
+  const [state, setState] = useState<State<T>>({ data: null, error: null, loading: path !== null })
+
+  useEffect(() => {
+    if (path === null) return
+    const ctrl = new AbortController()
+    setState((s) => ({ ...s, loading: true, error: null }))
+    getJson<T>(path, ctrl.signal)
+      .then((data) => setState({ data, error: null, loading: false }))
+      .catch((error: Error) => {
+        if (error.name !== 'AbortError') setState({ data: null, error, loading: false })
+      })
+    return () => ctrl.abort()
+  }, [path])
+
+  return state
+}
+
+export const useCategories = () => useApi<Category[]>('/api/categories')

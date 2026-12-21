@@ -1,0 +1,83 @@
+import { useState, type FormEvent } from 'react'
+import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
+import { useCategories } from '../api'
+import { useCart } from '../cart/CartContext'
+import { SHOP } from '../config'
+import { CartIcon, SearchIcon } from './icons'
+
+function SearchForm() {
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const navigate = useNavigate()
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const query = q.trim()
+    navigate(query ? `/catalog?${new URLSearchParams({ q: query })}` : '/catalog')
+  }
+
+  return (
+    <form className="search" role="search" onSubmit={submit}>
+      <input
+        type="search"
+        aria-label="Пошук товарів"
+        placeholder="Що шукаєте? Наприклад: пенал для дівчинки"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <button type="submit" aria-label="Знайти">
+        <SearchIcon />
+      </button>
+    </form>
+  )
+}
+
+export function Layout() {
+  const { count } = useCart()
+  const { data: categories } = useCategories()
+
+  return (
+    <div className="page">
+      <a href="#main" className="skip-link">
+        Перейти до вмісту
+      </a>
+      <header className="header">
+        <div className="container header__row">
+          <Link to="/" className="logo">
+            <span className="logo__dot" />
+            {SHOP.name}
+          </Link>
+          <SearchForm />
+          <div className="header__contacts">
+            <a href={SHOP.phoneHref}>{SHOP.phone}</a>
+            {SHOP.hours}
+          </div>
+          <Link to="/cart" className="header__cart">
+            <CartIcon />
+            Кошик · {count}
+          </Link>
+        </div>
+        <nav aria-label="Категорії" className="header__nav">
+          <div className="container header__nav-row">
+            {(categories ?? []).map((c) => (
+              <NavLink key={c.id} to={`/catalog/${c.slug}`}>
+                {c.name}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      </header>
+      <main id="main" className="container main">
+        <Outlet />
+      </main>
+      <footer className="footer">
+        <div className="container footer__row">
+          <span>© {new Date().getFullYear()} {SHOP.name}</span>
+          <span>
+            {SHOP.phone} · {SHOP.hours}
+          </span>
+        </div>
+      </footer>
+    </div>
+  )
+}

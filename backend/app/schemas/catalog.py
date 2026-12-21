@@ -1,0 +1,83 @@
+"""Схемы ответов API каталога."""
+
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, PlainSerializer
+
+# Деньги храним как Decimal (без ошибок округления), а в JSON отдаём числом.
+Money = Annotated[Decimal, PlainSerializer(float, return_type=float)]
+
+
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    parent_id: int | None
+
+
+class ColorOut(BaseModel):
+    name: str
+    hex: str | None
+
+
+class ProductListItem(BaseModel):
+    id: int
+    slug: str
+    name: str
+    brand: str | None
+    category_slug: str | None
+    price: Money  # минимальная цена среди вариантов
+    old_price: Money | None  # цена до скидки у самого дешёвого варианта
+    in_stock: bool
+    stock: int  # суммарный остаток
+    colors: list[ColorOut]
+    image: str | None
+    is_featured: bool
+
+
+class ProductPage(BaseModel):
+    items: list[ProductListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class Facets(BaseModel):
+    brands: list[str]
+    colors: list[ColorOut]
+    min_price: Money | None
+    max_price: Money | None
+
+
+class CategoryRef(BaseModel):
+    name: str
+    slug: str
+
+
+class VariantOut(BaseModel):
+    id: int
+    sku: str | None
+    color: str | None
+    color_hex: str | None
+    size: str | None
+    price: Money
+    old_price: Money | None
+    stock: int
+    in_stock: bool
+
+
+class ImageOut(BaseModel):
+    url: str
+    variant_id: int | None
+
+
+class ProductDetail(BaseModel):
+    id: int
+    slug: str
+    name: str
+    description: str
+    brand: str | None
+    category: CategoryRef | None
+    variants: list[VariantOut]
+    images: list[ImageOut]

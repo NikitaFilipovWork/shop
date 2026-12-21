@@ -1,0 +1,226 @@
+"""Админка магазина (SQLAdmin) по адресу /admin.
+
+Вход — по логину и паролю из настроек (ADMIN_USERNAME / ADMIN_PASSWORD в .env).
+Если пароль не задан, войти нельзя.
+"""
+
+import secrets
+
+from sqladmin import Admin, ModelView
+from sqladmin.authentication import AuthenticationBackend
+from starlette.requests import Request
+from wtforms import SelectField
+
+from app.config import settings
+from app.db import SessionLocal
+from app.models import Category, Order, Product, ProductImage, Variant
+from app.models.orders import ORDER_STATUS_LABELS
+
+
+class AdminAuth(AuthenticationBackend):
+    async def login(self, request: Request) -> bool:
+        form = await request.form()
+        username = str(form.get("username", ""))
+        password = str(form.get("password", ""))
+        if not settings.admin_password:
+            return False
+        ok_user = secrets.compare_digest(username, settings.admin_username)
+        ok_pass = secrets.compare_digest(password, settings.admin_password)
+        if ok_user and ok_pass:
+            request.session.update({"admin": username})
+            return True
+        return False
+
+    async def logout(self, request: Request) -> bool:
+        request.session.clear()
+        return True
+
+    async def authenticate(self, request: Request) -> bool:
+        return "admin" in request.session
+
+
+class CategoryAdmin(ModelView, model=Category):
+    name = "Категорія"
+    name_plural = "Категорії"
+    icon = "fa-solid fa-folder"
+    column_list = [Category.id, Category.name, Category.slug, Category.sort_order]
+    column_sortable_list = [Category.name, Category.sort_order]
+    column_default_sort = [(Category.sort_order, False)]
+    form_columns = [Category.name, Category.slug, Category.parent_id, Category.sort_order]
+    column_labels = {
+        Category.name: "Назва",
+        Category.slug: "Адреса (slug)",
+        Category.parent_id: "Батьківська категорія (ID)",
+        Category.sort_order: "Порядок",
+    }
+
+
+class ProductAdmin(ModelView, model=Product):
+    name = "Товар"
+    name_plural = "Товари"
+    icon = "fa-solid fa-bag-shopping"
+    column_list = [
+        Product.id,
+        Product.name,
+        Product.category,
+        Product.brand,
+        Product.is_published,
+        Product.is_featured,
+    ]
+    column_searchable_list = [Product.name, Product.slug, Product.brand]
+    column_sortable_list = [Product.id, Product.name, Product.is_published, Product.is_featured]
+    column_default_sort = [(Product.id, True)]
+    form_columns = [
+        Product.name,
+        Product.slug,
+        Product.category,
+        Product.brand,
+        Product.description,
+        Product.is_published,
+        Product.is_featured,
+    ]
+    column_details_exclude_list = [Product.name_search]
+    column_labels = {
+        Product.name: "Назва",
+        Product.slug: "Адреса (slug)",
+        Product.category: "Категорія",
+        Product.brand: "Бренд",
+        Product.description: "Опис",
+        Product.is_published: "Продавати на сайті",
+        Product.is_featured: "На головній",
+        Product.variants: "Варіанти",
+        Product.images: "Фото",
+        Product.torgsoft_model_id: "Код моделі Торгсофт",
+        Product.created_at: "Створено",
+        Product.updated_at: "Змінено",
+    }
+
+
+class VariantAdmin(ModelView, model=Variant):
+    name = "Варіант"
+    name_plural = "Варіанти (ціни й залишки)"
+    icon = "fa-solid fa-palette"
+    column_list = [
+        Variant.id,
+        Variant.product,
+        Variant.color,
+        Variant.size,
+        Variant.price,
+        Variant.old_price,
+        Variant.stock,
+        Variant.sku,
+    ]
+    column_searchable_list = [Variant.sku, Variant.barcode, Variant.color]
+    column_sortable_list = [Variant.id, Variant.price, Variant.stock]
+    form_columns = [
+        Variant.product,
+        Variant.color,
+        Variant.color_hex,
+        Variant.size,
+        Variant.price,
+        Variant.old_price,
+        Variant.stock,
+        Variant.sku,
+        Variant.barcode,
+    ]
+    column_labels = {
+        Variant.product: "Товар",
+        Variant.color: "Колір",
+        Variant.color_hex: "Колір (HEX, напр. #4C5BD4)",
+        Variant.size: "Розмір / об'єм",
+        Variant.price: "Ціна, грн",
+        Variant.old_price: "Стара ціна, грн",
+        Variant.stock: "Залишок",
+        Variant.sku: "Артикул",
+        Variant.barcode: "Штрихкод",
+        Variant.torgsoft_id: "Код Торгсофт (GoodID)",
+    }
+
+
+class ProductImageAdmin(ModelView, model=ProductImage):
+    name = "Фото"
+    name_plural = "Фото товарів"
+    icon = "fa-solid fa-image"
+    column_list = [ProductImage.id, ProductImage.product, ProductImage.url, ProductImage.sort_order]
+    form_columns = [ProductImage.product, ProductImage.url, ProductImage.sort_order]
+    column_labels = {
+        ProductImage.product: "Товар",
+        ProductImage.url: "Посилання на фото",
+        ProductImage.sort_order: "Порядок",
+    }
+
+
+def _status_label(model, _attr) -> str:
+    return ORDER_STATUS_LABELS.get(model.status, model.status)
+
+
+def _delivery_label(model, _attr) -> str:
+    if model.delivery_method == "pickup":
+        return "Самовивіз"
+    return f"Нова Пошта: {model.np_city_name}, {model.np_warehouse_name}"
+
+
+class OrderAdmin(ModelView, model=Order):
+    """Замовлення створюють покупці на сайті. Тут — перегляд і зміна статусу.
+    Створювати й видаляти замовлення в адмінці не можна, щоб випадково не втратити оплачене."""
+
+    name = "Замовлення"
+    name_plural = "Замовлення"
+    icon = "fa-solid fa-receipt"
+    can_create = False
+    can_delete = False
+    column_list = [
+        Order.number,
+        Order.created_at,
+        Order.customer_name,
+        Order.customer_phone,
+        Order.total,
+        Order.status,
+        Order.delivery_method,
+    ]
+    column_searchable_list = [Order.number, Order.customer_name, Order.customer_phone]
+    column_sortable_list = [Order.created_at, Order.total, Order.status]
+    column_default_sort = [(Order.id, True)]
+    column_details_list = [
+        Order.number,
+        Order.created_at,
+        Order.status,
+        Order.customer_name,
+        Order.customer_phone,
+        Order.customer_email,
+        Order.delivery_method,
+        Order.items,
+        Order.total,
+        Order.comment,
+        Order.manager_note,
+    ]
+    column_formatters = {Order.status: _status_label, Order.delivery_method: _delivery_label}
+    column_formatters_detail = {Order.status: _status_label, Order.delivery_method: _delivery_label}
+    form_columns = [Order.status, Order.manager_note]
+    form_overrides = {"status": SelectField}
+    form_args = {"status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"}}
+    column_labels = {
+        Order.number: "Номер",
+        Order.created_at: "Створено",
+        Order.status: "Статус",
+        Order.customer_name: "Покупець",
+        Order.customer_phone: "Телефон",
+        Order.customer_email: "Email",
+        Order.delivery_method: "Доставка",
+        Order.items: "Товари",
+        Order.total: "Сума, грн",
+        Order.comment: "Коментар покупця",
+        Order.manager_note: "Нотатка менеджера (ТТН тощо)",
+    }
+
+
+def setup_admin(app) -> Admin:
+    admin = Admin(
+        app,
+        session_maker=SessionLocal,
+        title="Адмінка",
+        authentication_backend=AdminAuth(secret_key=settings.secret_key),
+    )
+    for view in (OrderAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
+        admin.add_view(view)
+    return admin

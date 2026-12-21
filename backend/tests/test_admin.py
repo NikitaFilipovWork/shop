@@ -1,0 +1,219 @@
+"""Админка: вход по логину/паролю, товары, галочки «на сайте» и «на главной»."""
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from app.config import settings
+from app.main import admin
+from app.models import Product
+
+
+@pytest.fixture
+async def admin_client(client, session, monkeypatch):
+    """Клиент админки: её разделы работают с тестовой базой, логин/пароль — тестовые."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+    for view in admin.views:
+        monkeypatch.setattr(view, "session_maker", factory, raising=False)
+    monkeypatch.setattr(settings, "admin_username", "manager")
+    monkeypatch.setattr(settings, "admin_password", "s3cret-pass")
+    return client
+
+
+async def login(client, username="manager", password="s3cret-pass"):
+    return await client.post("/admin/login", data={"username": username, "password": password})
+
+
+async def test_admin_requires_login(admin_client):
+    r = await admin_client.get("/admin/")
+
+    assert r.status_code in (302, 303)
+    assert r.headers["location"].endswith("/admin/login")
+
+
+async def test_wrong_password_does_not_log_in(admin_client):
+    r = await login(admin_client, password="wrong")
+
+    assert r.status_code == 400
+    r = await admin_client.get("/admin/")
+    assert r.status_code in (302, 303)
+
+
+async def test_login_without_configured_password_is_refused(admin_client, monkeypatch):
+    monkeypatch.setattr(settings, "admin_password", "")
+
+    r = await login(admin_client, password="")
+
+    assert r.status_code == 400
+
+
+async def test_logout(admin_client):
+    await login(admin_client)
+    await admin_client.get("/admin/logout")
+
+    r = await admin_client.get("/admin/")
+    assert r.status_code in (302, 303)
+
+
+async def test_products_list_in_ukrainian(admin_client, make_product):
+    await make_product("Термос 350 мл", slug="termos")
+    await login(admin_client)
+
+    r = await admin_client.get("/admin/product/list")
+
+    assert r.status_code == 200
+    assert "Термос 350 мл" in r.text
+    assert "Товари" in r.text
+
+
+async def test_sections_available(admin_client):
+    await login(admin_client)
+
+    for path in ("/admin/category/list", "/admin/product/list", "/admin/variant/list", "/admin/product-image/list"):
+        r = await admin_client.get(path)
+        assert r.status_code == 200, path
+
+
+async def test_publish_and_feature_product_from_admin(admin_client, session, make_category, make_product):
+    cat = await make_category()
+    product = await make_product("Рюкзак", slug="riukzak", category=cat, is_published=False)
+    product_id = product.id
+    await login(admin_client)
+
+    r = await admin_client.post(
+        f"/admin/product/edit/{product_id}",
+        data={
+            "name": "Рюкзак Kite",
+            "slug": "riukzak",
+            "category": str(cat.id),
+            "brand": "Kite",
+            "description": "Опис",
+            "is_published": "y",
+            "is_featured": "y",
+            "save": "Save",
+        },
+    )
+
+    assert r.status_code in (302, 303), r.text[:500]
+    session.expire_all()
+    saved = await session.scalar(select(Product).where(Product.id == product_id))
+    assert saved.is_published is True
+    assert saved.is_featured is True
+    assert saved.name == "Рюкзак Kite"
+    # Поиск на сайте должен находить товар по новому названию.
+    assert saved.name_search == "рюкзак kite"
+
+    # И товар сразу виден покупателю.
+    r = await admin_client.get("/api/products", params={"q": "kite"})
+    assert [p["slug"] for p in r.json()["items"]] == ["riukzak"]
+
+
+async def test_variant_price_edit(admin_client, session, make_product):
+    product = await make_product(
+        "Пляшка", slug="pliashka", variants=[{"color": "Синій", "price": Decimal("349"), "stock": 4}]
+    )
+    variant = product.variants[0]
+    await login(admin_client)
+
+    r = await admin_client.post(
+        f"/admin/variant/edit/{variant.id}",
+        data={
+            "product": str(product.id),
+            "color": "Синій",
+            "color_hex": "#4C5BD4",
+            "size": "500 мл",
+            "price": "299",
+            "old_price": "349",
+            "stock": "4",
+            "sku": "",
+            "barcode": "",
+            "save": "Save",
+        },
+    )
+
+    assert r.status_code in (302, 303), r.text[:500]
+    item = (await admin_client.get("/api/products")).json()["items"][0]
+    assert item["price"] == 299.0
+    assert item["old_price"] == 349.0
+
+
+async def test_related_objects_shown_by_name(admin_client, make_category, make_product):
+    cat = await make_category("Термоси", "termosy")
+    await make_product("Термос 350 мл", slug="termos", category=cat, variants=[{"color": "Синій", "size": "350 мл", "price": Decimal("599"), "stock": 1}])
+    await login(admin_client)
+
+    products = (await admin_client.get("/admin/product/list")).text
+    variants = (await admin_client.get("/admin/variant/list")).text
+
+    assert "&lt;Category" not in products and "<Category" not in products
+    assert "Термоси" in products
+    assert "Термос 350 мл" in variants
+    assert "&lt;Product" not in variants
+
+
+# ---------- Замовлення ----------
+
+
+async def make_order(client, product):
+    r = await client.post(
+        "/api/orders",
+        json={
+            "customer": {"name": "Олена Петренко", "phone": "0671234567"},
+            "delivery": {"method": "nova_poshta", "city_ref": "c", "city_name": "Київ", "warehouse_ref": "w", "warehouse_name": "Відділення №1"},
+            "items": [{"variant_id": product.variants[0].id, "qty": 2}],
+        },
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def order_id(session, number):
+    from app.models import Order
+
+    return await session.scalar(select(Order.id).where(Order.number == number))
+
+
+async def test_orders_list_and_details(admin_client, session, make_product):
+    product = await make_product("Термос 350 мл", slug="termos", variants=[{"color": "Сірий", "price": Decimal("599"), "stock": 5}])
+    order = await make_order(admin_client, product)
+    await login(admin_client)
+
+    listing = (await admin_client.get("/admin/order/list")).text
+    assert order["number"] in listing
+    assert "Олена Петренко" in listing
+    assert "Нове, очікує оплати" in listing
+
+    details = (await admin_client.get(f"/admin/order/details/{await order_id(session, order['number'])}")).text
+    assert "Термос 350 мл (Сірий) × 2" in details
+    assert "+380671234567" in details
+    assert "Відділення №1" in details
+
+
+async def test_change_order_status(admin_client, session, make_product):
+    product = await make_product("Термос", slug="termos", variants=[{"price": Decimal("599"), "stock": 5}])
+    order = await make_order(admin_client, product)
+    oid = await order_id(session, order["number"])
+    await login(admin_client)
+
+    r = await admin_client.post(f"/admin/order/edit/{oid}", data={"status": "shipped", "manager_note": "ТТН 20450000000000", "save": "Save"})
+
+    assert r.status_code in (302, 303), r.text[:500]
+    r = await admin_client.get(f"/api/orders/{order['token']}")
+    assert r.json()["status"] == "shipped"
+    from app.models import Order
+
+    session.expire_all()
+    saved = await session.get(Order, oid)
+    assert saved.manager_note == "ТТН 20450000000000"
+    assert saved.comment == ""  # коментар покупця не зачеплено
+
+
+async def test_orders_cannot_be_created_or_deleted_in_admin(admin_client):
+    await login(admin_client)
+
+    assert (await admin_client.get("/admin/order/create")).status_code != 200
+    listing = (await admin_client.get("/admin/order/list")).text
+    assert "/admin/order/create" not in listing

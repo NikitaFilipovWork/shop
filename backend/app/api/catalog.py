@@ -1,0 +1,61 @@
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_session
+from app.schemas.catalog import CategoryOut, Facets, ProductDetail, ProductPage
+from app.services import catalog
+from app.services.catalog import ProductFilters, SortOption
+
+router = APIRouter(tags=["catalog"])
+
+Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("/categories")
+async def categories(session: Session) -> list[CategoryOut]:
+    return await catalog.list_categories(session)
+
+
+@router.get("/products")
+async def products(
+    session: Session,
+    category: str | None = None,
+    q: Annotated[str | None, Query(max_length=100, description="Пошук за назвою")] = None,
+    min_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    color: Annotated[list[str], Query(description="Можна кілька: ?color=Синій&color=Рожевий")] = [],  # noqa: B006
+    brand: Annotated[list[str], Query()] = [],  # noqa: B006
+    in_stock: bool = False,
+    featured: bool = False,
+    sort: SortOption = "popular",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=60)] = 24,
+) -> ProductPage:
+    filters = ProductFilters(
+        category=category,
+        q=q,
+        min_price=min_price,
+        max_price=max_price,
+        colors=color,
+        brands=brand,
+        in_stock=in_stock,
+        featured=featured,
+    )
+    return await catalog.list_products(session, filters, sort, page, page_size)
+
+
+# Объявлен до /products/{slug}, иначе «filters» примется за slug товара.
+@router.get("/products/filters")
+async def product_filters(session: Session, category: str | None = None) -> Facets:
+    return await catalog.product_facets(session, category)
+
+
+@router.get("/products/{slug}")
+async def product_detail(session: Session, slug: str) -> ProductDetail:
+    product = await catalog.get_product(session, slug)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Товар не знайдено")
+    return product
