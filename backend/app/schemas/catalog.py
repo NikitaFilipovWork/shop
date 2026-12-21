@@ -34,6 +34,7 @@ class ProductListItem(BaseModel):
     colors: list[ColorOut]
     image: str | None
     is_featured: bool
+    variant_id: int | None = None  # є, якщо у товару один варіант
 
 
 class ProductPage(BaseModel):
@@ -81,3 +82,16 @@ class ProductDetail(BaseModel):
     category: CategoryRef | None
     variants: list[VariantOut]
     images: list[ImageOut]
+
+
+class VariantBrief(BaseModel):
+    """Актуальні дані варіанта для кошика."""
+
+    id: int
+    product_slug: str
+    name: str
+    label: str
+    price: Money
+    old_price: Money | None
+    stock: int
+    image: str | None

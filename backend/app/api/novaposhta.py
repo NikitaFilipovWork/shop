@@ -2,7 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.novaposhta import City, NovaPoshtaClient, NovaPoshtaError, Warehouse, get_np_client
+from app.novaposhta import (
+    City,
+    NovaPoshtaClient,
+    NovaPoshtaError,
+    Warehouse,
+    get_np_client,
+)
 
 router = APIRouter(prefix="/np", tags=["nova poshta"])
 

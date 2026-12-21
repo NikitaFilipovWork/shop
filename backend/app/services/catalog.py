@@ -7,11 +7,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Category, Product, Variant
+from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.catalog import (
     CategoryOut,
     CategoryRef,
@@ -21,8 +21,12 @@ from app.schemas.catalog import (
     ProductDetail,
     ProductListItem,
     ProductPage,
+    VariantBrief,
     VariantOut,
 )
+
+# Замовлення, які вважаємо продажем (для сортування «Популярні»).
+SOLD_STATUSES = (OrderStatus.paid, OrderStatus.processing, OrderStatus.shipped, OrderStatus.completed)
 
 SortOption = Literal["popular", "price_asc", "price_desc", "new"]
 
@@ -52,6 +56,36 @@ def _variant_totals():
     )
 
 
+def _sales():
+    """Скільки штук кожного товару продано (оплачені замовлення)."""
+    return (
+        select(Variant.product_id.label("product_id"), func.sum(OrderItem.qty).label("sold"))
+        .join(OrderItem, OrderItem.variant_id == Variant.id)
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(Order.status.in_(SOLD_STATUSES))
+        .group_by(Variant.product_id)
+        .subquery()
+    )
+
+
+def _search(stmt: Select, q: str) -> Select:
+    """Кожне слово запиту має знайтися в назві, бренді, артикулі або штрихкоді — у будь-якому порядку."""
+    for word in q.casefold().split()[:8]:
+        stmt = stmt.where(
+            or_(
+                Product.name_search.contains(word, autoescape=True),
+                func.lower(Product.brand).contains(word, autoescape=True),
+                Product.variants.any(
+                    or_(
+                        func.lower(Variant.sku).contains(word, autoescape=True),
+                        Variant.barcode == word,
+                    )
+                ),
+            )
+        )
+    return stmt
+
+
 def _published() -> Select:
     return select(Product).where(Product.is_published.is_(True))
 
@@ -75,7 +109,7 @@ async def list_products(
     stmt = _apply_category(stmt, f.category)
 
     if f.q:
-        stmt = stmt.where(Product.name_search.contains(f.q.strip().casefold(), autoescape=True))
+        stmt = _search(stmt, f.q)
     if f.min_price is not None:
         stmt = stmt.where(totals.c.min_price >= f.min_price)
     if f.max_price is not None:
@@ -91,14 +125,18 @@ async def list_products(
 
     total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
+    sales = _sales()
+    stmt = stmt.outerjoin(sales, sales.c.product_id == Product.id)
+    # Як у великих магазинах: те, чого немає в наявності, — завжди в кінці списку.
+    in_stock_first = case((totals.c.total_stock > 0, 0), else_=1)
     order = {
-        "popular": (Product.is_featured.desc(), Product.id.desc()),
+        "popular": (Product.is_featured.desc(), func.coalesce(sales.c.sold, 0).desc(), Product.id.desc()),
         "price_asc": (totals.c.min_price.asc(), Product.id.asc()),
         "price_desc": (totals.c.min_price.desc(), Product.id.desc()),
         "new": (Product.id.desc(),),
     }[sort]
     stmt = (
-        stmt.order_by(*order)
+        stmt.order_by(in_stock_first, *order)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
@@ -128,6 +166,8 @@ def _to_list_item(p: Product) -> ProductListItem:
         colors=list(colors.values()),
         image=p.images[0].url if p.images else None,
         is_featured=p.is_featured,
+        # Один варіант — покупець може додати товар у кошик прямо зі списку.
+        variant_id=p.variants[0].id if len(p.variants) == 1 else None,
     )
 
 
@@ -188,3 +228,54 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
         ],
         images=[ImageOut(url=i.url, variant_id=i.variant_id) for i in p.images],
     )
+
+
+def variant_label(v: Variant) -> str:
+    return " / ".join(p for p in (v.color, v.size) if p)
+
+
+async def variants_brief(session: AsyncSession, ids: list[int]) -> list[VariantBrief]:
+    """Актуальні ціна й залишок для кошика: ціни могли змінитися після імпорту з Торгсофту."""
+    rows = await session.scalars(
+        select(Variant)
+        .join(Product)
+        .where(Variant.id.in_(ids), Product.is_published.is_(True))
+        .options(selectinload(Variant.product).selectinload(Product.images))
+        .order_by(Variant.id)
+    )
+    result = []
+    for v in rows:
+        images = v.product.images
+        image = next((i for i in images if i.variant_id == v.id), images[0] if images else None)
+        result.append(
+            VariantBrief(
+                id=v.id,
+                product_slug=v.product.slug,
+                name=v.product.name,
+                label=variant_label(v),
+                price=v.price,
+                old_price=v.old_price,
+                stock=v.stock,
+                image=image.url if image else None,
+            )
+        )
+    return result
+
+
+async def related_products(session: AsyncSession, slug: str, limit: int = 8) -> list[ProductListItem] | None:
+    """Схожі товари: та сама категорія, лише в наявності. None — товару немає."""
+    product = await session.scalar(_published().where(Product.slug == slug))
+    if product is None:
+        return None
+    if product.category_id is None:
+        return []
+    totals = _variant_totals()
+    stmt = (
+        _published()
+        .join(totals, totals.c.product_id == Product.id)
+        .where(Product.category_id == product.category_id, Product.id != product.id, totals.c.total_stock > 0)
+        .order_by(Product.is_featured.desc(), Product.id.desc())
+        .limit(limit)
+        .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+    )
+    return [_to_list_item(p) for p in await session.scalars(stmt)]

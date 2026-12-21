@@ -18,6 +18,6 @@ app.add_middleware(
 app.include_router(api_router)
 app.include_router(media.router)
 
-from app.admin import setup_admin  # noqa: E402  (после создания app)
+from app.admin import setup_admin
 
 admin = setup_admin(app)

@@ -5,7 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.schemas.catalog import CategoryOut, Facets, ProductDetail, ProductPage
+from app.schemas.catalog import (
+    CategoryOut,
+    Facets,
+    ProductDetail,
+    ProductListItem,
+    ProductPage,
+    VariantBrief,
+)
 from app.services import catalog
 from app.services.catalog import ProductFilters, SortOption
 
@@ -59,3 +66,19 @@ async def product_detail(session: Session, slug: str) -> ProductDetail:
     if product is None:
         raise HTTPException(status_code=404, detail="Товар не знайдено")
     return product
+
+
+@router.get("/products/{slug}/related")
+async def related(session: Session, slug: str) -> list[ProductListItem]:
+    items = await catalog.related_products(session, slug)
+    if items is None:
+        raise HTTPException(status_code=404, detail="Товар не знайдено")
+    return items
+
+
+@router.get("/variants")
+async def variants(
+    session: Session, ids: Annotated[list[int], Query(max_length=100, description="?ids=1&ids=2")] = []  # noqa: B006
+) -> list[VariantBrief]:
+    """Актуальні ціни й залишки для кошика."""
+    return await catalog.variants_brief(session, ids)

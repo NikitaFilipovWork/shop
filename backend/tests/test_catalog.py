@@ -60,6 +60,7 @@ async def test_products_list_shape(client, make_category, make_product: MakeProd
             "colors": [{"name": "Синій", "hex": "#4C5BD4"}, {"name": "Рожевий", "hex": "#E86A92"}],
             "image": None,
             "is_featured": False,
+            "variant_id": None,
         }
     ]
 

@@ -8,6 +8,7 @@ import base64
 import secrets
 from pathlib import Path
 
+from markupsafe import Markup
 from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy import func, select
@@ -16,8 +17,6 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 from wtforms import SelectField
-
-from markupsafe import Markup
 
 from app import media, photos
 from app.config import settings
