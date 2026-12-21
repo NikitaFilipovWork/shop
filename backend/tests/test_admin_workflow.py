@@ -236,3 +236,19 @@ async def test_admin_interface_in_ukrainian(admin_client, make_product):
     for word in ("Дії", "Фільтри", "Пошук", "Вийти"):
         assert word in r.text, word
     assert "Delete selected items" not in r.text
+
+
+async def test_order_list_readable(admin_client, session, make_product):
+    from datetime import UTC, datetime
+
+    p = await make_product("Термос", slug="t")
+    order = await paid_order(session, p.variants[0], 1)
+    order.created_at = datetime(2026, 12, 21, 20, 5, 36, 921849, tzinfo=UTC)
+    await session.commit()
+    await login(admin_client)
+
+    r = await admin_client.get("/admin/order/list")
+
+    assert "21.12.2026 22:05" in r.text  # київський час, без секунд
+    assert "921849" not in r.text
+    assert 'class="badge' in r.text and "Оплачено" in r.text

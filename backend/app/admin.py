@@ -7,6 +7,7 @@
 import base64
 import secrets
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from markupsafe import Markup
 from sqladmin import Admin, BaseView, ModelView, action, expose
@@ -258,8 +259,26 @@ class ProductImageAdmin(ModelView, model=ProductImage):
     }
 
 
-def _status_label(model, _attr) -> str:
-    return ORDER_STATUS_LABELS.get(model.status, model.status)
+KYIV = ZoneInfo("Europe/Kyiv")
+STATUS_COLORS = {
+    OrderStatus.new: "secondary",
+    OrderStatus.paid: "green",
+    OrderStatus.processing: "blue",
+    OrderStatus.shipped: "purple",
+    OrderStatus.completed: "teal",
+    OrderStatus.cancelled: "red",
+}
+
+
+def _kyiv_time(model, attr) -> str:
+    value = getattr(model, attr if isinstance(attr, str) else attr.key, None)
+    return value.astimezone(KYIV).strftime("%d.%m.%Y %H:%M") if value else ""
+
+
+def _status_label(model, _attr) -> Markup:
+    label = ORDER_STATUS_LABELS.get(model.status, model.status)
+    color = STATUS_COLORS.get(model.status, "secondary")
+    return Markup('<span class="badge bg-{} text-{}-fg">{}</span>').format(color, color, label)
 
 
 def _delivery_label(model, _attr) -> str:
@@ -280,10 +299,10 @@ class OrderAdmin(ModelView, model=Order):
     column_list = [
         Order.number,
         Order.created_at,
+        Order.status,
+        Order.total,
         Order.customer_name,
         Order.customer_phone,
-        Order.total,
-        Order.status,
         Order.delivery_method,
     ]
     column_searchable_list = [Order.number, Order.customer_name, Order.customer_phone]
@@ -313,8 +332,17 @@ class OrderAdmin(ModelView, model=Order):
             {"nova_poshta": ("Нова Пошта", Order.delivery_method == "nova_poshta"), "pickup": ("Самовивіз", Order.delivery_method == "pickup")},
         ),
     ]
-    column_formatters = {Order.status: _status_label, Order.delivery_method: _delivery_label}
-    column_formatters_detail = {Order.status: _status_label, Order.delivery_method: _delivery_label}
+    column_formatters = {
+        Order.status: _status_label,
+        Order.delivery_method: _delivery_label,
+        Order.created_at: _kyiv_time,
+    }
+    column_formatters_detail = {
+        Order.status: _status_label,
+        Order.delivery_method: _delivery_label,
+        Order.created_at: _kyiv_time,
+        Order.paid_at: _kyiv_time,
+    }
     form_columns = [Order.status, Order.np_ttn, Order.manager_note]
     form_overrides = {"status": SelectField}
     form_args = {"status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"}}
