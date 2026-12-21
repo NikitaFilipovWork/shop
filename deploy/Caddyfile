@@ -1,0 +1,14 @@
+# HTTPS для магазину: сертифікат Let's Encrypt Caddy отримує й продовжує сам.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy web:80
+}
+
+# www.домен → домен (одна адреса для пошуковиків).
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

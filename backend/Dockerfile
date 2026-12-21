@@ -7,5 +7,9 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca SSL_CERT_FILE=/run/secrets/ca; fi; \
     pip install --no-cache-dir uv && uv sync --frozen --no-dev --no-install-project
 COPY . .
-# При старті: міграції бази, (за бажанням) тестові товари, потім сервер.
-CMD ["sh", "-c", "alembic upgrade head && if [ \"$SEED\" = \"1\" ]; then python -m app.seed; fi && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+RUN useradd --system --uid 1000 --home /app app
+# Сервер «живий», якщо відповідає база (docker ps покаже healthy / unhealthy).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/db', timeout=4)"
+# При старті: міграції бази, (за бажанням) тестові товари, потім сервер — не від root (див. start.sh).
+CMD ["sh", "/app/start.sh"]

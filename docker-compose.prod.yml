@@ -1,0 +1,100 @@
+# Справжній сайт в інтернеті (на VPS). Інструкція — docs/DEPLOY.md.
+#   cp deploy/env.prod.example .env   # заповнити (ключі вписує власник, у git не потрапляє)
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Caddy сам отримує й продовжує HTTPS-сертифікат для DOMAIN.
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Впишіть DB_PASSWORD у .env}
+      POSTGRES_DB: shop
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Порт бази назовні НЕ відкриваємо: до неї ходить лише бекенд.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://shop:${DB_PASSWORD}@db:5432/shop
+      SEED: "0"
+      SECRET_KEY: ${SECRET_KEY:?Впишіть SECRET_KEY у .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Впишіть ADMIN_PASSWORD у .env}
+      SITE_URL: https://${DOMAIN:?Впишіть DOMAIN у .env}
+      API_URL: https://${DOMAIN}
+      SHOP_NAME: ${SHOP_NAME:-Ранець}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mono}
+      MONO_TOKEN: ${MONO_TOKEN:-}
+      LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}
+      LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
+      LIQPAY_SANDBOX: ${LIQPAY_SANDBOX:-false}
+      NP_API_KEY: ${NP_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media
+    logging: *logging
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+  # Щоденна копія бази (і фото) у папку ./backups на сервері; старі копії видаляються.
+  # Як відновити — docs/DEPLOY.md. Копії варто ще й забирати з сервера (див. там же).
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+      - media:/media:ro
+    entrypoint: ["sh", "/backup.sh"]
+    logging: *logging
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:
