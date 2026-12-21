@@ -142,3 +142,12 @@ describe('відправлене замовлення', () => {
     expect(link).toHaveAttribute('target', '_blank')
   })
 })
+
+describe('неоплачене замовлення', () => {
+  it('попереджає, що без оплати замовлення скасується', async () => {
+    installFakeApi()
+    renderApp(`/order/${createdOrder.token}`)
+    const next = await screen.findByRole('region', { name: 'Що далі' })
+    expect(within(next).getByText(/скасується через 3 дні/)).toBeInTheDocument()
+  })
+})

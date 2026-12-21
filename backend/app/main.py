@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,7 +12,18 @@ if problems := production_problems(settings):
     # Краще не запуститися, ніж працювати в інтернеті зі слабким паролем чи тестовою оплатою.
     raise RuntimeError("Налаштування не готові для справжнього сайту:\n- " + "\n- ".join(problems))
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    from app import housekeeping
+    from app.db import SessionLocal
+
+    task = asyncio.create_task(housekeeping.loop(SessionLocal))
+    yield
+    task.cancel()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Магазин канцелярії — API",
     version="0.1.0",
     # Опис API (/docs) потрібен лише під час розробки.

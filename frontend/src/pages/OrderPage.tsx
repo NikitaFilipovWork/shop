@@ -207,7 +207,12 @@ function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
     <section className="panel stack stack--tight" aria-labelledby="next-title">
       <h2 id="next-title">Що далі</h2>
       <ol className="next-steps">
-        {!paid && <li>Оплатіть замовлення карткою — після оплати ми почнемо його збирати.</li>}
+        {!paid && (
+          <li>
+            Оплатіть замовлення карткою — після оплати ми почнемо його збирати. Неоплачене замовлення скасується через{' '}
+            {SHOP.unpaidDays} дні.
+          </li>
+        )}
         {pickup ? (
           <>
             <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>

@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Через скільки днів неоплачене замовлення скасовується само (0 — ніколи).
+    unpaid_order_days: int = 3
+
     # Пошта для листів покупцю (оплату отримано, відправлено з ТТН). Порожній SMTP_HOST = вимкнено.
     smtp_host: str = ""
     smtp_port: int = 465  # 465 — SSL, 587 — STARTTLS

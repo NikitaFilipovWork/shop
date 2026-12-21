@@ -6,12 +6,14 @@
 
 import secrets
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.models import Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.orders import OrderIn, StockProblem
 
@@ -89,3 +91,26 @@ async def create_order(session: AsyncSession, data: OrderIn) -> Order:
 
 async def get_order_by_token(session: AsyncSession, token: str) -> Order | None:
     return await session.scalar(select(Order).where(Order.token == token).options(selectinload(Order.items), selectinload(Order.payments)))
+
+
+async def cancel_stale_orders(session: AsyncSession) -> int:
+    """Скасувати замовлення, не оплачені за settings.unpaid_order_days днів (0 — не скасовувати).
+
+    Залишок не чіпаємо: його списують лише при оплаті. Якщо покупець усе ж оплатить скасоване
+    замовлення, менеджер отримає сповіщення «потрібно повернути кошти» (див. services/payments.py)."""
+    if settings.unpaid_order_days <= 0:
+        return 0
+    border = datetime.now(UTC) - timedelta(days=settings.unpaid_order_days)
+    stale = list(
+        await session.scalars(
+            select(Order).where(
+                Order.status == OrderStatus.new, Order.paid_at.is_(None), Order.created_at < border
+            )
+        )
+    )
+    for order in stale:
+        order.status = OrderStatus.cancelled
+        note = f"Скасовано автоматично: не оплачено за {settings.unpaid_order_days} дн."
+        order.manager_note = f"{order.manager_note}\n{note}".strip()
+    await session.commit()
+    return len(stale)
