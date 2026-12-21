@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { useApi, useCategories, type ProductPage } from '../api'
 import { useCart } from '../cart/CartContext'
 import { SHOP } from '../config'
+import { PaymentMarks } from './PaymentMarks'
 import { formatPrice } from '../lib/format'
 import { loadMyOrders } from '../lib/myOrders'
 import { useScrollMemory } from '../lib/scroll'
@@ -165,6 +166,9 @@ export function Layout() {
           <Link to="/privacy">Політика конфіденційності</Link>
           {hasOrders && <Link to="/orders">Мої замовлення</Link>}
         </nav>
+        <div className="container footer__row">
+          <PaymentMarks />
+        </div>
         <div className="container footer__row">
           <span>© {new Date().getFullYear()} {SHOP.name}</span>
           <span>

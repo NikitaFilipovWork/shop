@@ -311,3 +311,14 @@ describe('прокрутка', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('підвал', () => {
+  it('показує способи оплати (банк перевіряє це перед підключенням еквайрингу)', async () => {
+    installFakeApi()
+    renderApp('/')
+    const pay = await screen.findByRole('list', { name: 'Способи оплати' })
+    for (const name of ['Visa', 'Mastercard', 'Apple Pay', 'Google Pay']) {
+      expect(within(pay).getByRole('img', { name })).toBeInTheDocument()
+    }
+  })
+})
