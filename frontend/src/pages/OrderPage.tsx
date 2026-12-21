@@ -176,9 +176,41 @@ export function OrderPage() {
             : `Нова Пошта: ${order.delivery.city_name}, ${order.delivery.warehouse_name}`}
         </p>
       </div>
+      <NextSteps order={order} paid={paid} />
       <Link to="/catalog" className="link-strong">
         Продовжити покупки →
       </Link>
     </div>
+  )
+}
+
+/** Що далі — як у великих магазинах: покупець знає, чого чекати. */
+function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
+  if (order.status === 'cancelled') return null
+  const pickup = order.delivery.method === 'pickup'
+  return (
+    <section className="panel stack stack--tight" aria-labelledby="next-title">
+      <h2 id="next-title">Що далі</h2>
+      <ol className="next-steps">
+        {!paid && <li>Оплатіть замовлення карткою — після оплати ми почнемо його збирати.</li>}
+        {pickup ? (
+          <>
+            <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>
+            <li>
+              Заберіть його за адресою: {SHOP.pickupAddress}, {SHOP.hours}. Назвіть номер замовлення №{order.number}.
+            </li>
+          </>
+        ) : (
+          <>
+            <li>Ми відправимо замовлення Новою Поштою {SHOP.shipping}.</li>
+            <li>Нова Пошта надішле SMS з номером накладної — за ним можна відстежувати посилку.</li>
+            <li>Отримайте посилку у відділенні чи поштоматі з паспортом або кодом з застосунку.</li>
+          </>
+        )}
+      </ol>
+      <p className="muted small">
+        Питання щодо замовлення: {SHOP.phone}. Це замовлення збережене в «Мої замовлення» на цьому пристрої.
+      </p>
+    </section>
   )
 }

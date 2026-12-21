@@ -201,6 +201,43 @@ a:hover {
   font-weight: 600;
   white-space: nowrap;
 }
+/* «Мої замовлення» у шапці — лише на широкому екрані; на телефоні — у підвалі. */
+.header__orders {
+  display: none;
+  color: var(--deep-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.header__orders:hover {
+  color: #fff;
+}
+@media (min-width: 900px) {
+  .header__orders {
+    display: block;
+  }
+}
+.my-orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.my-orders li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.my-orders li strong {
+  margin-left: auto;
+}
+.next-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
 .header__cart:hover {
   color: #fff;
   background: #363a58;

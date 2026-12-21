@@ -8,6 +8,7 @@ import { PAYMENT, SHOP } from '../config'
 import { formatPrice } from '../lib/format'
 import { isAvailable } from '../lib/cart'
 import { loadCustomer, saveCustomer } from '../lib/customer'
+import { rememberOrder } from '../lib/myOrders'
 import { normalizeUaPhone } from '../lib/phone'
 import { useTitle } from '../lib/useTitle'
 
@@ -76,6 +77,7 @@ export function CheckoutPage() {
     setSending(true)
     try {
       const created = await postJson<OrderCreated>('/api/orders', order)
+      rememberOrder({ number: created.number, token: created.token, total: created.total, created: new Date().toISOString() })
       saveCustomer({ name: name.trim(), phone: phone.trim(), email: email.trim(), method, np })
       dispatch({ type: 'clear' })
       navigate(`/order/${created.token}`)

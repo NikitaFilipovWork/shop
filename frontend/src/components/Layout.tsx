@@ -1,13 +1,22 @@
 import { useState, type FormEvent } from 'react'
-import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCategories } from '../api'
 import { useCart } from '../cart/CartContext'
 import { SHOP } from '../config'
+import { loadMyOrders } from '../lib/myOrders'
 import { CartIcon, SearchIcon } from './icons'
 
 function SearchForm() {
   const [params] = useSearchParams()
-  const [q, setQ] = useState(params.get('q') ?? '')
+  const { pathname } = useLocation()
+  const current = pathname.startsWith('/catalog') ? (params.get('q') ?? '') : ''
+  const [q, setQ] = useState(current)
+  // Поле показує запит з адреси: інший пошук, перехід у категорію чи «назад» оновлюють його.
+  const [shown, setShown] = useState(current)
+  if (shown !== current) {
+    setShown(current)
+    setQ(current)
+  }
   const navigate = useNavigate()
 
   const submit = (e: FormEvent) => {
@@ -35,6 +44,8 @@ function SearchForm() {
 export function Layout() {
   const { count } = useCart()
   const { data: categories } = useCategories()
+  useLocation() // перемальовуємо шапку при переході: після замовлення з'являється «Мої замовлення»
+  const hasOrders = loadMyOrders().length > 0
 
   return (
     <div className="page">
@@ -52,6 +63,11 @@ export function Layout() {
             <a href={SHOP.phoneHref}>{SHOP.phone}</a>
             {SHOP.hours}
           </div>
+          {hasOrders && (
+            <Link to="/orders" className="header__orders">
+              Мої замовлення
+            </Link>
+          )}
           <Link to="/cart" className="header__cart">
             <CartIcon />
             Кошик · {count}
@@ -77,6 +93,7 @@ export function Layout() {
           <Link to="/contacts">Контакти</Link>
           <Link to="/offer">Публічна оферта</Link>
           <Link to="/privacy">Політика конфіденційності</Link>
+          {hasOrders && <Link to="/orders">Мої замовлення</Link>}
         </nav>
         <div className="container footer__row">
           <span>© {new Date().getFullYear()} {SHOP.name}</span>
