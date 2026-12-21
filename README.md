@@ -5,8 +5,11 @@
 ```
 backend/    FastAPI + SQLAlchemy (async) + Alembic
 frontend/   React + TypeScript (Vite)
-docker-compose.yml   весь магазин в Docker (база, API, сайт)
+docker-compose.yml   весь магазин в Docker (база, API, сайт) — для своего компьютера
+docker-compose.prod.yml + deploy/   справжній сайт в інтернеті (HTTPS, бекапи)
 ```
+
+Запуск в интернете — [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Быстрый запуск: всё в Docker (посмотреть и потыкать)
 
