@@ -71,6 +71,13 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="footer">
+        <nav aria-label="Інформація" className="container footer__links">
+          <Link to="/delivery">Доставка і оплата</Link>
+          <Link to="/returns">Обмін і повернення</Link>
+          <Link to="/contacts">Контакти</Link>
+          <Link to="/offer">Публічна оферта</Link>
+          <Link to="/privacy">Політика конфіденційності</Link>
+        </nav>
         <div className="container footer__row">
           <span>© {new Date().getFullYear()} {SHOP.name}</span>
           <span>

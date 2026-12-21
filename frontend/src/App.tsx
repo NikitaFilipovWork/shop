@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { ProductPage } from './pages/ProductPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { OrderPage } from './pages/OrderPage'
+import { ContactsPage, DeliveryPage, OfferPage, PrivacyPage, ReturnsPage } from './pages/InfoPages'
 import { NotFoundPage } from './pages/SimplePages'
 
 export function AppRoutes() {
@@ -19,6 +20,11 @@ export function AppRoutes() {
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="order/:token" element={<OrderPage />} />
+        <Route path="delivery" element={<DeliveryPage />} />
+        <Route path="returns" element={<ReturnsPage />} />
+        <Route path="contacts" element={<ContactsPage />} />
+        <Route path="offer" element={<OfferPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

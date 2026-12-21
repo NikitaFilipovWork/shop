@@ -180,7 +180,10 @@ export function CheckoutPage() {
           <button type="submit" className="btn btn-buy" disabled={sending}>
             {sending ? 'Надсилаємо…' : 'Підтвердити замовлення'}
           </button>
-          <p className="muted small">Далі — оплата карткою через LiqPay (Visa, Mastercard, Apple Pay, Google Pay).</p>
+          <p className="muted small">
+            Далі — оплата карткою через LiqPay (Visa, Mastercard, Apple Pay, Google Pay). Підтверджуючи замовлення, ви
+            погоджуєтесь з <Link to="/offer">умовами оферти</Link>.
+          </p>
         </aside>
       </form>
     </div>

@@ -6,4 +6,9 @@ export const SHOP = {
   phoneHref: 'tel:',
   hours: 'Пн–Пт 9–18, Сб 10–15',
   pickupAddress: '[АДРЕСА]',
+  email: '[EMAIL]',
+  // Для оферти й сторінки контактів (LiqPay перевіряє, що вони є на сайті).
+  legalName: '[ФОП Прізвище Ім\'я По батькові]',
+  taxId: '[ІПН / РНОКПП]',
+  legalAddress: '[ЮРИДИЧНА АДРЕСА]',
 }
