@@ -56,6 +56,15 @@ class NovaPoshtaClient:
 
     async def search_cities(self, query: str, limit: int = 20) -> list[City]:
         data = await self._call("getCities", {"FindByString": query, "Limit": str(limit), "Page": "1"})
+        # НП віддає за алфавітом: «Київ» губиться серед сіл «Київець». Ставимо першими
+        # точний збіг, потім назви, що починаються з запиту, і серед них — міста.
+        q = query.strip().casefold()
+
+        def rank(c: dict) -> tuple[bool, bool, bool]:
+            name = c["Description"].casefold()
+            return (name != q, not name.startswith(q), c.get("SettlementTypeDescription") != "місто")
+
+        data = sorted(data, key=rank)
         return [City(ref=c["Ref"], name=c["Description"], area=c.get("AreaDescription", "")) for c in data]
 
     async def warehouses(self, city_ref: str, query: str = "", limit: int = 50) -> list[Warehouse]:

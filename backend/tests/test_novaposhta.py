@@ -125,3 +125,37 @@ async def test_np_down_gives_502(client):
 
     assert r.status_code == 502
     assert "Нова Пошта" in r.json()["detail"]
+
+
+def np_city(ref, name, kind, area="Обл."):
+    return {"Ref": ref, "Description": name, "AreaDescription": area, "SettlementTypeDescription": kind}
+
+
+async def test_cities_sorted_big_cities_first():
+    """НП повертає міста в алфавітному порядку, і «Київ» губиться серед сіл «Київець»."""
+    data = [
+        np_city("v1", "Київець", "село"),
+        np_city("v2", "Київське", "селище"),
+        np_city("c2", "Київська Слобода", "місто"),
+        np_city("c1", "Київ", "місто"),
+    ]
+    transport, _ = np_server(lambda m, p: ok(data))
+    client = NovaPoshtaClient(api_key="", transport=transport)
+
+    cities = await client.search_cities("київ")
+
+    assert [c.ref for c in cities] == ["c1", "c2", "v1", "v2"]
+
+
+async def test_cities_starting_with_query_go_first():
+    data = [
+        np_city("a", "Велика Біла", "село"),
+        np_city("b", "Біла Церква", "місто"),
+        np_city("c", "Біле", "село"),
+    ]
+    transport, _ = np_server(lambda m, p: ok(data))
+    client = NovaPoshtaClient(api_key="", transport=transport)
+
+    cities = await client.search_cities("Біл")
+
+    assert [c.ref for c in cities] == ["b", "c", "a"]
