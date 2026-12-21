@@ -27,12 +27,12 @@ async def test_bulk_publish_and_unpublish(admin_client, session, make_product):
     c = await make_product("В", slug="c", is_published=False)
     await login(admin_client)
 
-    r = await admin_client.get(f"/admin/product/action/publish?pks={a.id},{b.id}")
+    r = await admin_client.post(f"/admin/product/action/publish?pks={a.id},{b.id}")
     assert r.status_code in (302, 303)
     p = await products(session)
     assert (p["a"].is_published, p["b"].is_published, p["c"].is_published) == (True, True, False)
 
-    await admin_client.get(f"/admin/product/action/unpublish?pks={a.id}")
+    await admin_client.post(f"/admin/product/action/unpublish?pks={a.id}")
     assert (await products(session))["a"].is_published is False
 
 
@@ -40,10 +40,32 @@ async def test_bulk_feature(admin_client, session, make_product):
     a = await make_product("А", slug="a")
     await login(admin_client)
 
-    await admin_client.get(f"/admin/product/action/feature?pks={a.id}")
+    await admin_client.post(f"/admin/product/action/feature?pks={a.id}")
     assert (await products(session))["a"].is_featured is True
-    await admin_client.get(f"/admin/product/action/unfeature?pks={a.id}")
+    await admin_client.post(f"/admin/product/action/unfeature?pks={a.id}")
     assert (await products(session))["a"].is_featured is False
+
+
+async def test_bulk_actions_ignore_plain_links(admin_client, session, make_product):
+    """Зміни — лише кнопкою в адмінці (POST): чуже посилання, відкрите менеджером, нічого не змінить."""
+    a = await make_product("А", slug="a", is_published=False)
+    await login(admin_client)
+
+    r = await admin_client.get(f"/admin/product/action/publish?pks={a.id}")
+
+    assert r.status_code == 405
+    assert (await products(session))["a"].is_published is False
+
+
+async def test_too_long_ttn_shows_error(admin_client, session, make_product):
+    p = await make_product("Термос", slug="t")
+    order_id = (await paid_order(session, p.variants[0], 1)).id
+    await login(admin_client)
+
+    r = await admin_client.post(f"/admin/order/edit/{order_id}", data={"status": "shipped", "np_ttn": "1" * 25})
+
+    assert r.status_code == 400
+    assert "ТТН" in r.text and "14" in r.text
 
 
 async def test_bulk_set_category(admin_client, session, make_category, make_product):

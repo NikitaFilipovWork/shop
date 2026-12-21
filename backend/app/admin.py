@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from markupsafe import Markup
-from sqladmin import Admin, BaseView, ModelView, action, expose
+from sqladmin import Admin, BaseView, ModelValidationError, ModelView, action, expose
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
@@ -102,7 +102,11 @@ def _pks(request: Request) -> list[int]:
 
 
 def _back(request: Request) -> RedirectResponse:
-    return RedirectResponse(request.headers.get("referer") or str(request.url_for("admin:list", identity="product")), status_code=303)
+    """Назад до списку (з тими ж фільтрами), але лише на нашу ж адмінку."""
+    back = request.headers.get("referer", "")
+    if not back.startswith(str(request.url_for("admin:list", identity="product"))):
+        back = str(request.url_for("admin:list", identity="product"))
+    return RedirectResponse(back, status_code=303)
 
 
 async def _set_products(view, request: Request, **values) -> RedirectResponse:
@@ -187,19 +191,20 @@ class ProductAdmin(ModelView, model=Product):
     }
 
     # Масові дії: позначити товари галочками → «Дії».
-    @action("publish", "Показати на сайті")
+    # POST: зміни лише кнопкою в адмінці, не чужим посиланням (захист від CSRF).
+    @action("publish", "Показати на сайті", method="POST")
     async def publish(self, request: Request):
         return await _set_products(self, request, is_published=True)
 
-    @action("unpublish", "Сховати з сайту")
+    @action("unpublish", "Сховати з сайту", method="POST")
     async def unpublish(self, request: Request):
         return await _set_products(self, request, is_published=False)
 
-    @action("feature", "Показати на головній")
+    @action("feature", "Показати на головній", method="POST")
     async def feature(self, request: Request):
         return await _set_products(self, request, is_featured=True)
 
-    @action("unfeature", "Прибрати з головної")
+    @action("unfeature", "Прибрати з головної", method="POST")
     async def unfeature(self, request: Request):
         return await _set_products(self, request, is_featured=False)
 
@@ -349,7 +354,10 @@ class OrderAdmin(ModelView, model=Order):
     }
     form_columns = [Order.status, Order.np_ttn, Order.manager_note]
     form_overrides = {"status": SelectField}
-    form_args = {"status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"}}
+    form_args = {
+        "status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"},
+        # Можна вставити з пробілами («20 4500 1234 5678»): зайве прибираємо в on_model_change.
+    }
     column_labels = {
         Order.number: "Номер",
         Order.created_at: "Створено",
@@ -369,6 +377,8 @@ class OrderAdmin(ModelView, model=Order):
 
     async def on_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
         ttn = "".join(ch for ch in str(data.get("np_ttn") or "") if ch.isdigit())
+        if len(ttn) > 20:
+            raise ModelValidationError(np_ttn="ТТН Нової Пошти — 14 цифр (для міжнародних — до 20)")
         data["np_ttn"] = ttn or None
         # Оплачене замовлення скасували — товар повертається в залишок (його списали при оплаті).
         # Повернули скасування — списуємо знову. Лише на переході статусу, щоб не рахувати двічі.
