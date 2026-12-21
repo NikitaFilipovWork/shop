@@ -1,10 +1,12 @@
-import { Link, useParams } from 'react-router-dom'
-import { useApi, type OrderView } from '../api'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ApiError, getJson, type OrderView } from '../api'
 import { SHOP } from '../config'
 import { formatPrice } from '../lib/format'
+import { payOrder } from '../lib/liqpay'
 
 const STATUS: Record<string, string> = {
-  new: 'Нове, очікує підтвердження',
+  new: 'Очікує оплати',
   paid: 'Оплачено',
   processing: 'Комплектується',
   shipped: 'Відправлено',
@@ -12,11 +14,74 @@ const STATUS: Record<string, string> = {
   cancelled: 'Скасовано',
 }
 
-export function OrderPage() {
-  const { token } = useParams()
-  const { data: order, error, loading } = useApi<OrderView>(`/api/orders/${encodeURIComponent(token ?? '')}`)
+const FAILED = new Set(['failure', 'error'])
+/** Після повернення з LiqPay перевіряємо статус кожні 2,5 с, поки не мине 30 с. */
+const POLL_MS = 2500
+const POLL_TRIES = 12
 
-  if (error)
+export function OrderPage() {
+  const { token = '' } = useParams()
+  const [search] = useSearchParams()
+  const returnedFromLiqPay = search.get('payment') === '1'
+
+  const [order, setOrder] = useState<OrderView | null>(null)
+  const [notFound, setNotFound] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState('')
+
+  const load = useCallback(
+    (signal?: AbortSignal) =>
+      getJson<OrderView>(`/api/orders/${encodeURIComponent(token)}`, signal)
+        .then((o) => {
+          setOrder(o)
+          setLoadFailed(false)
+        })
+        .catch((e: Error) => {
+          if (e.name === 'AbortError') return
+          // «Не знайдено» — лише коли сервер так і відповів. Збій мережі під час перевірки оплати
+          // не ховає замовлення: наступна перевірка спробує ще раз.
+          if (e instanceof ApiError && e.status === 404) setNotFound(true)
+          else setLoadFailed(true)
+        }),
+    [token],
+  )
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    load(ctrl.signal)
+    return () => ctrl.abort()
+  }, [load])
+
+  // LiqPay повертає покупця раніше, ніж нам приходить підтвердження: трохи чекаємо.
+  const waiting =
+    returnedFromLiqPay &&
+    order !== null &&
+    order.status === 'new' &&
+    !FAILED.has(order.payment_status ?? '') &&
+    tries < POLL_TRIES
+  useEffect(() => {
+    if (!waiting) return
+    const t = setTimeout(() => load().finally(() => setTries((n) => n + 1)), POLL_MS)
+    return () => clearTimeout(t)
+  }, [waiting, tries, load])
+
+  const pay = async () => {
+    setPaying(true)
+    setPayError('')
+    try {
+      await payOrder(token)
+    } catch (e) {
+      setPaying(false)
+      if (e instanceof ApiError && e.status === 503)
+        setPayError(`Онлайн-оплата тимчасово недоступна. Зателефонуйте нам: ${SHOP.phone}`)
+      else if (e instanceof ApiError && e.status === 409) load()
+      else setPayError('Не вдалося перейти до оплати. Спробуйте ще раз.')
+    }
+  }
+
+  if (notFound)
     return (
       <div className="panel empty">
         <h1>Замовлення не знайдено</h1>
@@ -25,16 +90,61 @@ export function OrderPage() {
         </Link>
       </div>
     )
-  if (loading || !order) return <p className="muted">Завантаження…</p>
+  if (!order)
+    return loadFailed ? (
+      <div className="panel empty">
+        <h1>Не вдалося завантажити замовлення</h1>
+        <button type="button" className="btn btn--ghost" onClick={() => load()}>
+          Спробувати ще раз
+        </button>
+      </div>
+    ) : (
+      <p className="muted">Завантаження…</p>
+    )
+
+  const paid = order.status !== 'new' && order.status !== 'cancelled'
+  const failed = FAILED.has(order.payment_status ?? '')
+  const canPay = order.status === 'new' && !waiting
 
   return (
     <div className="stack order-page">
       <div className="panel stack stack--tight">
-        <h1>Замовлення №{order.number} прийнято</h1>
+        <h1>
+          Замовлення №{order.number} {order.status === 'paid' ? 'оплачено' : 'прийнято'}
+        </h1>
         <p>
           Статус: <strong>{STATUS[order.status] ?? order.status}</strong>
         </p>
-        <p className="muted">Менеджер зв'яжеться з вами найближчим часом. Збережіть номер замовлення.</p>
+        {paid && <p className="notice notice--ok">Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом.</p>}
+        {waiting && (
+          <p className="notice" role="status">
+            Перевіряємо оплату… Зазвичай це займає кілька секунд.
+          </p>
+        )}
+        {canPay && failed && (
+          <p className="notice notice--error" role="alert">
+            Оплата не пройшла. Гроші не списано. Спробуйте ще раз або іншою карткою.
+          </p>
+        )}
+        {canPay && !failed && returnedFromLiqPay && (
+          <p className="notice" role="status">
+            Ми ще не отримали підтвердження оплати. Якщо гроші вже списано, не платіть вдруге: зателефонуйте нам,{' '}
+            {SHOP.phone}.
+          </p>
+        )}
+        {canPay && (
+          <div className="stack stack--tight">
+            <button type="button" className="btn btn-buy" onClick={pay} disabled={paying}>
+              {failed ? 'Спробувати ще раз' : `Оплатити ${formatPrice(order.total)} карткою`}
+            </button>
+            <p className="muted">Безпечна оплата через LiqPay (ПриватБанк): Visa, Mastercard, Apple Pay, Google Pay.</p>
+          </div>
+        )}
+        {payError && (
+          <p className="error" role="alert">
+            {payError}
+          </p>
+        )}
       </div>
       <div className="panel stack stack--tight">
         <h2>Товари</h2>

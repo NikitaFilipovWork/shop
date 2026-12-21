@@ -82,6 +82,8 @@ class DeliveryOut(BaseModel):
 class OrderOut(BaseModel):
     number: str
     status: str
+    # Статус останньої спроби оплати LiqPay (None — ще не платили).
+    payment_status: str | None = None
     total: Money
     items: list[OrderItemOut]
     delivery: DeliveryOut
@@ -91,3 +93,9 @@ class StockProblem(BaseModel):
     variant_id: int
     requested: int
     available: int
+
+
+class CheckoutFormOut(BaseModel):
+    action: str
+    data: str
+    signature: str

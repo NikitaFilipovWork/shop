@@ -180,7 +180,7 @@ export function CheckoutPage() {
           <button type="submit" className="btn btn-buy" disabled={sending}>
             {sending ? 'Надсилаємо…' : 'Підтвердити замовлення'}
           </button>
-          <p className="muted small">Натискаючи кнопку, ви підтверджуєте замовлення. Менеджер зв'яжеться з вами для підтвердження.</p>
+          <p className="muted small">Далі — оплата карткою через LiqPay (Visa, Mastercard, Apple Pay, Google Pay).</p>
         </aside>
       </form>
     </div>

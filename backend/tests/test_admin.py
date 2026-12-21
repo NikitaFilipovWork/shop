@@ -217,3 +217,39 @@ async def test_orders_cannot_be_created_or_deleted_in_admin(admin_client):
     assert (await admin_client.get("/admin/order/create")).status_code != 200
     listing = (await admin_client.get("/admin/order/list")).text
     assert "/admin/order/create" not in listing
+
+
+async def test_order_details_show_payment_attempts(admin_client, session, make_product):
+    from app.models import Order, Payment
+
+    product = await make_product("Термос", slug="termos", variants=[{"price": Decimal("599"), "stock": 5}])
+    order = await make_order(admin_client, product)
+    oid = await order_id(session, order["number"])
+    session.add(Payment(order_id=oid, liqpay_order_id="10001-aaa111", amount=Decimal("1198"), status="failure", error="Недостатньо коштів"))
+    await session.commit()
+    await login(admin_client)
+
+    details = (await admin_client.get(f"/admin/order/details/{oid}")).text
+
+    assert "Оплата LiqPay" in details
+    assert "10001-aaa111" in details
+    assert "не вдалася" in details
+    assert "Недостатньо коштів" in details
+    assert "Оплачено о" in details
+
+
+async def test_payments_are_read_only_in_admin(admin_client, session, make_product):
+    from app.models import Payment
+
+    product = await make_product("Термос", slug="termos", variants=[{"price": Decimal("599"), "stock": 5}])
+    order = await make_order(admin_client, product)
+    oid = await order_id(session, order["number"])
+    session.add(Payment(order_id=oid, liqpay_order_id="10001-bbb222", amount=Decimal("1198"), status="sandbox", raw='{"status": "sandbox"}'))
+    await session.commit()
+    await login(admin_client)
+
+    listing = (await admin_client.get("/admin/payment/list")).text
+    assert "10001-bbb222" in listing
+    assert "оплачено (тестовий режим)" in listing
+    assert (await admin_client.get("/admin/payment/create")).status_code != 200
+    assert "/admin/payment/edit/" not in listing

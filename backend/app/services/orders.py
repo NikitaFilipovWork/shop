@@ -1,7 +1,7 @@
 """Створення замовлення.
 
 Ціни беремо з бази (не з браузера). Залишок перевіряємо, але не списуємо:
-списання — після оплати (етап 5).
+списання — після оплати (див. services/payments.py).
 """
 
 import secrets
@@ -88,4 +88,4 @@ async def create_order(session: AsyncSession, data: OrderIn) -> Order:
 
 
 async def get_order_by_token(session: AsyncSession, token: str) -> Order | None:
-    return await session.scalar(select(Order).where(Order.token == token).options(selectinload(Order.items)))
+    return await session.scalar(select(Order).where(Order.token == token).options(selectinload(Order.items), selectinload(Order.payments)))

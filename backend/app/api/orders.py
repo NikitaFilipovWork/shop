@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.schemas.orders import DeliveryOut, OrderCreated, OrderIn, OrderItemOut, OrderOut
-from app.services import orders
+from app.schemas.orders import CheckoutFormOut, DeliveryOut, OrderCreated, OrderIn, OrderItemOut, OrderOut
+from app.services import orders, payments
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -35,6 +35,7 @@ async def get_order(session: Session, token: str) -> OrderOut:
     return OrderOut(
         number=order.number,
         status=order.status,
+        payment_status=payments.last_payment_status(order),
         total=order.total,
         items=[
             OrderItemOut(product_name=i.product_name, variant_label=i.variant_label, price=i.price, qty=i.qty)
@@ -44,3 +45,18 @@ async def get_order(session: Session, token: str) -> OrderOut:
             method=order.delivery_method, city_name=order.np_city_name, warehouse_name=order.np_warehouse_name
         ),
     )
+
+
+@router.post("/{token}/payment")
+async def start_payment(session: Session, token: str) -> CheckoutFormOut:
+    """Підписана форма LiqPay. Фронтенд відправляє її POST-ом на `action`."""
+    order = await orders.get_order_by_token(session, token)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Замовлення не знайдено")
+    try:
+        form = await payments.start_payment(session, order)
+    except payments.PaymentsDisabled:
+        raise HTTPException(status_code=503, detail="Онлайн-оплата тимчасово недоступна") from None
+    except payments.AlreadyPaid:
+        raise HTTPException(status_code=409, detail="Замовлення вже оплачено") from None
+    return CheckoutFormOut(action=form.action, data=form.data, signature=form.signature)

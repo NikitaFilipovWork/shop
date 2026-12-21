@@ -13,7 +13,8 @@ from wtforms import SelectField
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Category, Order, Product, ProductImage, Variant
+from app.models import Category, Order, Payment, Product, ProductImage, Variant
+from app.models.payments import PAYMENT_STATUS_LABELS
 from app.models.orders import ORDER_STATUS_LABELS
 
 
@@ -185,6 +186,8 @@ class OrderAdmin(ModelView, model=Order):
         Order.number,
         Order.created_at,
         Order.status,
+        Order.paid_at,
+        Order.payments,
         Order.customer_name,
         Order.customer_phone,
         Order.customer_email,
@@ -203,6 +206,8 @@ class OrderAdmin(ModelView, model=Order):
         Order.number: "Номер",
         Order.created_at: "Створено",
         Order.status: "Статус",
+        Order.paid_at: "Оплачено о",
+        Order.payments: "Оплата LiqPay",
         Order.customer_name: "Покупець",
         Order.customer_phone: "Телефон",
         Order.customer_email: "Email",
@@ -214,6 +219,48 @@ class OrderAdmin(ModelView, model=Order):
     }
 
 
+def _payment_status_label(model, _attr) -> str:
+    return PAYMENT_STATUS_LABELS.get(model.status, model.status)
+
+
+class PaymentAdmin(ModelView, model=Payment):
+    """Спроби оплати через LiqPay. Лише перегляд: їх записує сайт за відповіддю LiqPay."""
+
+    name = "Оплата"
+    name_plural = "Оплати LiqPay"
+    icon = "fa-solid fa-credit-card"
+    can_create = False
+    can_edit = False
+    can_delete = False
+    column_list = [Payment.liqpay_order_id, Payment.created_at, Payment.order, Payment.amount, Payment.status, Payment.error]
+    column_details_list = [
+        Payment.liqpay_order_id,
+        Payment.order,
+        Payment.created_at,
+        Payment.updated_at,
+        Payment.amount,
+        Payment.status,
+        Payment.liqpay_payment_id,
+        Payment.error,
+        Payment.raw,
+    ]
+    column_searchable_list = [Payment.liqpay_order_id]
+    column_default_sort = [(Payment.id, True)]
+    column_formatters = {Payment.status: _payment_status_label}
+    column_formatters_detail = {Payment.status: _payment_status_label}
+    column_labels = {
+        Payment.liqpay_order_id: "Номер оплати",
+        Payment.order: "Замовлення",
+        Payment.created_at: "Створено",
+        Payment.updated_at: "Оновлено",
+        Payment.amount: "Сума, грн",
+        Payment.status: "Статус",
+        Payment.liqpay_payment_id: "ID у LiqPay",
+        Payment.error: "Помилка",
+        Payment.raw: "Відповідь LiqPay",
+    }
+
+
 def setup_admin(app) -> Admin:
     admin = Admin(
         app,
@@ -221,6 +268,6 @@ def setup_admin(app) -> Admin:
         title="Адмінка",
         authentication_backend=AdminAuth(secret_key=settings.secret_key),
     )
-    for view in (OrderAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
+    for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
         admin.add_view(view)
     return admin

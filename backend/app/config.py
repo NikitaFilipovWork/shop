@@ -21,5 +21,14 @@ class Settings(BaseSettings):
     # Для пошуку міст і відділень можна залишити порожнім.
     np_api_key: str = ""
 
+    # LiqPay: ключі з кабінету (Налаштування → API). Поки приватний ключ порожній, оплата вимкнена.
+    liqpay_public_key: str = ""
+    liqpay_private_key: str = ""
+    # Тестовий режим: гроші не списуються, LiqPay повертає статус «sandbox».
+    liqpay_sandbox: bool = True
+    # Адреси сайту й API: сюди LiqPay повертає покупця і надсилає callback.
+    site_url: str = "http://localhost:5173"
+    api_url: str = "http://localhost:8000"
+
 
 settings = Settings()

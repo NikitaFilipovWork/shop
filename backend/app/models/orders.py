@@ -5,9 +5,10 @@
 """
 
 import enum
+from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -61,9 +62,14 @@ class Order(TimestampMixin, Base):
     np_warehouse_name: Mapped[str | None] = mapped_column(String(300))
 
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Коли LiqPay підтвердив оплату. Заодно позначка «залишок уже списано».
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderItem.id"
+    )
+    payments: Mapped[list["Payment"]] = relationship(  # noqa: F821
+        back_populates="order", cascade="all, delete-orphan", order_by="Payment.id"
     )
 
     def __str__(self) -> str:

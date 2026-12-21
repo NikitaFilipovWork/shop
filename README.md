@@ -54,6 +54,16 @@ uv run pytest
 http://localhost:8000/admin — логин и пароль задаются в `backend/.env`
 (`ADMIN_USERNAME`, `ADMIN_PASSWORD`). Пока пароль пустой, войти нельзя.
 
+## Оплата LiqPay
+
+Ключи берутся в кабинете LiqPay (Налаштування → API) и пишутся в `backend/.env`:
+`LIQPAY_PUBLIC_KEY`, `LIQPAY_PRIVATE_KEY`. Пока приватный ключ пустой, кнопка оплаты
+показывает «Онлайн-оплата тимчасово недоступна».
+
+- `LIQPAY_SANDBOX=true` — тестовый режим, деньги не списываются. На запуске — `false`.
+- `SITE_URL` — адрес сайта, куда LiqPay вернёт покупателя.
+- `API_URL` — адрес API, куда LiqPay пришлёт результат оплаты. Должен быть доступен из интернета.
+
 ## Тесты фронтенда
 
 ```powershell
@@ -67,6 +77,13 @@ npm test
 - `GET /api/products` — список: `category`, `q`, `min_price`, `max_price`, `color` (несколько), `brand` (несколько), `in_stock`, `featured`, `sort` (`popular` | `price_asc` | `price_desc` | `new`), `page`, `page_size` (до 60)
 - `GET /api/products/filters?category=` — какие бренды, цвета и диапазон цен есть (для фильтров)
 - `GET /api/products/{slug}` — карточка товара с вариантами
+
+## API заказов и оплаты
+
+- `POST /api/orders` — оформить заказ
+- `GET /api/orders/{token}` — заказ по секретной ссылке (с `payment_status`)
+- `POST /api/orders/{token}/payment` — подписанная форма LiqPay (`action`, `data`, `signature`)
+- `POST /api/payments/liqpay/callback` — сюда LiqPay шлёт результат оплаты
 
 ## Миграции
 

@@ -77,9 +77,16 @@ export const createdOrder = { number: '10001', token: 'secret-token-123456789', 
 export const orderView = {
   number: '10001',
   status: 'new',
+  payment_status: null as string | null,
   total: 4798,
   items: [{ product_name: 'Рюкзак шкільний Kite', variant_label: 'Синій / 15 л', price: 2399, qty: 2 }],
   delivery: { method: 'nova_poshta', city_name: 'Київ', warehouse_name: 'Відділення №1: вул. Пирогівський шлях, 135' },
+}
+
+export const checkoutForm = {
+  action: 'https://www.liqpay.ua/api/3/checkout',
+  data: 'eyJvcmRlcl9pZCI6ICIxMDAwMS1hYiJ9',
+  signature: 'c2lnbmF0dXJl',
 }
 
 export function installFakeApi(overrides: Handler = () => undefined) {
@@ -107,6 +114,7 @@ export function installFakeApi(overrides: Handler = () => undefined) {
     if (path === '/api/np/warehouses') return respond(npWarehouses)
     if (path === '/api/orders' && req.method === 'POST') return respond(createdOrder, 201)
     if (path === `/api/orders/${createdOrder.token}`) return respond(orderView)
+    if (path === `/api/orders/${createdOrder.token}/payment` && req.method === 'POST') return respond(checkoutForm)
     return respond({ detail: 'Not Found' }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -114,6 +122,8 @@ export function installFakeApi(overrides: Handler = () => undefined) {
     calls,
     requests,
     productCalls: () => calls.filter((u) => u.pathname === '/api/products'),
+    paymentPosts: () => requests.filter((r) => r.url.pathname.endsWith('/payment') && r.method === 'POST'),
+    orderGets: () => requests.filter((r) => r.url.pathname === `/api/orders/${createdOrder.token}`),
     orderPosts: () => requests.filter((r) => r.url.pathname === '/api/orders' && r.method === 'POST'),
   }
 }
