@@ -6,6 +6,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Назва магазину для заголовків сторінок і превʼю в месенджерах (має збігатися з frontend/src/config.ts).
+    shop_name: str = "Ранець"
+
     # "production" — справжній сайт в інтернеті: сервер не запуститься зі слабкими налаштуваннями.
     environment: str = "dev"
 

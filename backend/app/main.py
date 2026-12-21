@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import media
+from app import media, seo
 from app.api import api_router
 from app.config import production_problems, settings
 
@@ -28,6 +28,8 @@ app.add_middleware(
 
 app.include_router(api_router)
 app.include_router(media.router)
+app.include_router(seo.api)
+app.include_router(seo.root)
 
 from app.admin import setup_admin
 
