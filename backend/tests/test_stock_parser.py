@@ -45,6 +45,29 @@ def test_excel_report_with_title_rows():
     assert (second.price, second.stock, second.barcode) == (D("2399.50"), 0, None)
 
 
+def test_real_torgsoft_stock_report():
+    """Формат справжнього звіту «Стан складу» з Торгсофту (грудень 2026)."""
+    content = xlsx(
+        [
+            ['Стан складу "Магазин 1"'],
+            ["Стан складу"],
+            ["№", "Назва товару", "Штрих-код", "Ціна роздрібна", "Ціна зі знижкою", "Кількість", "Од. вим.",
+             "Собівартість", "Артикул", "Склад", "Ціна опту", "Розмір", "Колір", "Код товару", "Код фото"],
+            [1, "Бейдж-слайдер GF25-450", "4063276230119", 122, 110, 10, None,
+             31.13, "GF25-450", "Магазин 1", 0, None, None, None, 20],
+            [],
+            [" Сформовано:  21.12.2026 23:19:54"],  # підпис внизу звіту — не товар
+        ]
+    )
+
+    parsed = parse(read_rows("Стан складу 21.12.2026.xlsx", content))
+
+    assert parsed.errors == []
+    [item] = parsed.items
+    assert (item.line, item.torgsoft_id, item.sku, item.barcode) == (4, None, "GF25-450", "4063276230119")
+    assert (item.price, item.stock) == (D("122"), 10)
+
+
 def test_torgsoft_csv_tsgoods():
     text = (
         "GoodID;GoodName;Articul;Barcode;RetailPrice;WarehouseQuantity;Color;TheSize;ModelGoodID\n"

@@ -166,7 +166,9 @@ def parse(rows: list[list]) -> ParsedFile:
             size=_text(cell("size")),
         )
         if not any(_text(cell(k)) for k in IDENTIFIERS):
-            if (item.name or "").casefold() not in TOTAL_WORDS:
+            # Без назви й кількості — службовий рядок звіту («Сформовано: дата»), не товар.
+            is_note = item.name is None and _text(cell("stock")) is None
+            if not is_note and (item.name or "").casefold() not in TOTAL_WORDS:
                 result.errors.append(RowError(line, "Немає коду товару, артикулу чи штрихкоду"))
             continue
 
