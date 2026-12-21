@@ -110,3 +110,13 @@ def make_product(session: AsyncSession) -> MakeProduct:
         return product
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Ліміти частоти живуть у пам'яті процесу: кожен тест починає з чистого аркуша."""
+    from app import ratelimit
+
+    ratelimit.admin_login.reset()
+    ratelimit.orders.reset()
+    yield

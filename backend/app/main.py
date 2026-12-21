@@ -3,9 +3,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import media
 from app.api import api_router
-from app.config import settings
+from app.config import production_problems, settings
 
-app = FastAPI(title="Магазин канцелярії — API", version="0.1.0")
+if problems := production_problems(settings):
+    # Краще не запуститися, ніж працювати в інтернеті зі слабким паролем чи тестовою оплатою.
+    raise RuntimeError("Налаштування не готові для справжнього сайту:\n- " + "\n- ".join(problems))
+
+app = FastAPI(
+    title="Магазин канцелярії — API",
+    version="0.1.0",
+    # Опис API (/docs) потрібен лише під час розробки.
+    docs_url=None if settings.environment == "production" else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.environment == "production" else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,

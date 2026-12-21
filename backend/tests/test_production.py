@@ -1,0 +1,79 @@
+"""Готовність до продакшену: суворі налаштування, захист від перебору пароля й спаму замовленнями."""
+
+import pytest
+
+from app.config import Settings, production_problems
+from app.ratelimit import RateLimiter
+from tests.test_admin import admin_client, login  # noqa: F401
+from tests.test_orders import kite, order_payload  # noqa: F401
+
+GOOD = dict(
+    environment="production",
+    secret_key="x" * 40,
+    admin_password="Very-Long-Pass-123",
+    site_url="https://shop.example.ua",
+    api_url="https://shop.example.ua",
+    mono_token="token",
+)
+
+
+def test_production_settings_ok():
+    assert production_problems(Settings(**GOOD)) == []
+
+
+@pytest.mark.parametrize(
+    ("override", "word"),
+    [
+        ({"secret_key": "dev-secret-change-me"}, "SECRET_KEY"),
+        ({"secret_key": "short"}, "SECRET_KEY"),
+        ({"admin_password": ""}, "ADMIN_PASSWORD"),
+        ({"admin_password": "admin"}, "ADMIN_PASSWORD"),
+        ({"site_url": "http://shop.example.ua"}, "SITE_URL"),
+        ({"api_url": "http://localhost:8000"}, "API_URL"),
+        ({"mono_token": "", "payment_provider": "mono"}, "MONO_TOKEN"),
+        ({"payment_provider": "liqpay", "liqpay_sandbox": True, "liqpay_private_key": "k", "liqpay_public_key": "p"}, "LIQPAY_SANDBOX"),
+        ({"debug": True}, "DEBUG"),
+    ],
+)
+def test_production_settings_problems(override, word):
+    problems = production_problems(Settings(**(GOOD | override)))
+    assert any(word in p for p in problems), problems
+
+
+def test_dev_has_no_checks():
+    assert production_problems(Settings(environment="dev")) == []
+
+
+def test_rate_limiter_window():
+    now = [1000.0]
+    limiter = RateLimiter(limit=3, window=60, clock=lambda: now[0])
+    assert [limiter.hit("ip") for _ in range(4)] == [True, True, True, False]
+    assert limiter.hit("other") is True
+    now[0] += 61
+    assert limiter.hit("ip") is True
+
+
+async def test_admin_login_bruteforce_blocked(admin_client):
+    for _ in range(5):
+        r = await login(admin_client, password="wrong")
+        assert r.status_code == 400
+    r = await login(admin_client)  # навіть правильний пароль — зачекайте
+    assert r.status_code == 429
+    assert "Забагато спроб" in r.text
+
+
+async def test_order_spam_blocked(client, kite):
+    blue = kite.variants[0]
+    codes = [
+        (await client.post("/api/orders", json=order_payload([{"variant_id": blue.id, "qty": 1}]))).status_code
+        for _ in range(21)
+    ]
+    assert codes[:2] == [201, 201]
+    assert codes[-1] == 429
+
+
+async def test_session_cookie_secure_in_production():
+    from app.admin import session_cookie_options
+
+    assert session_cookie_options(Settings(**GOOD))["https_only"] is True
+    assert session_cookie_options(Settings(environment="dev"))["https_only"] is False

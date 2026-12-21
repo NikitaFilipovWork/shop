@@ -16,11 +16,11 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
-from starlette.responses import RedirectResponse
+from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from wtforms import SelectField
 
-from app import media, photos
-from app.config import settings
+from app import media, photos, ratelimit
+from app.config import Settings, settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
 from app.models.orders import ORDER_STATUS_LABELS
@@ -30,7 +30,10 @@ from app.stock_import.service import import_stock
 
 
 class AdminAuth(AuthenticationBackend):
-    async def login(self, request: Request) -> bool:
+    async def login(self, request: Request) -> bool | Response:
+        ip = ratelimit.client_ip(request)
+        if ratelimit.admin_login.blocked(ip):
+            return PlainTextResponse("Забагато спроб входу. Зачекайте 15 хвилин і спробуйте знову.", status_code=429)
         form = await request.form()
         username = str(form.get("username", ""))
         password = str(form.get("password", ""))
@@ -41,6 +44,7 @@ class AdminAuth(AuthenticationBackend):
         if ok_user and ok_pass:
             request.session.update({"admin": username})
             return True
+        ratelimit.admin_login.hit(ip)
         return False
 
     async def logout(self, request: Request) -> bool:
@@ -652,13 +656,18 @@ def _ukrainian():
     return i18n.I18nConfig(default_locale="uk", language_cookie_name=None, language_header_name=None)
 
 
+def session_cookie_options(s: Settings) -> dict:
+    """Cookie входу в адмінку: на справжньому сайті — лише через https, живе 12 годин."""
+    return {"https_only": s.environment == "production", "same_site": "lax", "max_age": 12 * 60 * 60}
+
+
 def setup_admin(app) -> Admin:
     admin = Admin(
         app,
         session_maker=SessionLocal,
         title="Адмінка",
         i18n_config=_ukrainian(),
-        authentication_backend=AdminAuth(secret_key=settings.secret_key),
+        authentication_backend=AdminAuth(secret_key=settings.secret_key, **session_cookie_options(settings)),
         templates_dir=str(Path(__file__).parent / "templates"),
     )
     for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):

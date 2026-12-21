@@ -6,6 +6,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # "production" — справжній сайт в інтернеті: сервер не запуститься зі слабкими налаштуваннями.
+    environment: str = "dev"
+
     database_url: str = "postgresql+asyncpg://shop:shop@localhost:5432/shop"
     # Адреса фронтенда, которым разрешено ходить в API (CORS).
     cors_origins: list[str] = ["http://localhost:5173"]
@@ -47,6 +50,33 @@ class Settings(BaseSettings):
     vivat_url: str = "https://cc.vivat.in.ua"
     # Шукати фото на Vivat автоматично після «Застосувати» в імпорті залишків.
     vivat_photos: bool = True
+
+
+DEFAULT_SECRET = "dev-secret-change-me"
+
+
+def production_problems(s: Settings) -> list[str]:
+    """Що не так з налаштуваннями для справжнього сайту. Порожній список — усе гаразд."""
+    if s.environment != "production":
+        return []
+    problems = []
+    if s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32:
+        problems.append("SECRET_KEY: потрібен випадковий рядок щонайменше з 32 символів")
+    if len(s.admin_password) < 12 or s.admin_password.lower() in {"admin", "password", "admin12345678"}:
+        problems.append("ADMIN_PASSWORD: потрібен складний пароль щонайменше з 12 символів")
+    for name, url in (("SITE_URL", s.site_url), ("API_URL", s.api_url)):
+        if not url.startswith("https://") or "localhost" in url:
+            problems.append(f"{name}: має бути адреса сайту з https://")
+    if s.payment_provider == "mono" and not s.mono_token:
+        problems.append("MONO_TOKEN: без токена monobank покупці не зможуть оплатити")
+    if s.payment_provider == "liqpay":
+        if not (s.liqpay_public_key and s.liqpay_private_key):
+            problems.append("LIQPAY_PUBLIC_KEY / LIQPAY_PRIVATE_KEY: без ключів оплата не працює")
+        if s.liqpay_sandbox:
+            problems.append("LIQPAY_SANDBOX: увімкнено тестовий режим — гроші не списуватимуться")
+    if s.debug:
+        problems.append("DEBUG: вимкніть на справжньому сайті")
+    return problems
 
 
 settings = Settings()

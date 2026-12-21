@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import notifications, telegram
+from app import notifications, ratelimit, telegram
 from app.db import get_session
 from app.schemas.orders import (
     CheckoutFormOut,
@@ -23,8 +23,10 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 
 @router.post("", status_code=201)
 async def create_order(
-    session: Session, data: OrderIn, background: BackgroundTasks
+    session: Session, data: OrderIn, background: BackgroundTasks, request: Request
 ) -> OrderCreated:
+    if not ratelimit.orders.hit(ratelimit.client_ip(request)):
+        raise HTTPException(status_code=429, detail="Забагато замовлень поспіль. Спробуйте за кілька хвилин.")
     try:
         order = await orders.create_order(session, data)
     except orders.NotEnoughStock as e:
