@@ -10,10 +10,16 @@ from pathlib import Path
 
 from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin.authentication import AuthenticationBackend
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
+from starlette.responses import RedirectResponse
 from wtforms import SelectField
 
+from markupsafe import Markup
+
+from app import media, photos
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Category, Order, Payment, Product, ProductImage, Variant
@@ -61,6 +67,11 @@ class CategoryAdmin(ModelView, model=Category):
     }
 
 
+def _photos_link(product: Product, _attr=None) -> Markup:
+    # Колонку «Фото» показуємо на місці поля photo_search_at: фото — окрема сторінка.
+    return Markup('<a href="/admin/product-photos/{}">Фото товару</a>').format(product.id)
+
+
 class ProductAdmin(ModelView, model=Product):
     name = "Товар"
     name_plural = "Товари"
@@ -70,6 +81,7 @@ class ProductAdmin(ModelView, model=Product):
         Product.name,
         Product.category,
         Product.brand,
+        Product.photo_search_at,
         Product.is_published,
         Product.is_featured,
     ]
@@ -85,7 +97,9 @@ class ProductAdmin(ModelView, model=Product):
         Product.is_published,
         Product.is_featured,
     ]
-    column_details_exclude_list = [Product.name_search]
+    column_details_exclude_list = [Product.name_search, Product.images]
+    column_formatters = {Product.photo_search_at: _photos_link}
+    column_formatters_detail = {Product.photo_search_at: _photos_link}
     column_labels = {
         Product.name: "Назва",
         Product.slug: "Адреса (slug)",
@@ -96,6 +110,7 @@ class ProductAdmin(ModelView, model=Product):
         Product.is_featured: "На головній",
         Product.variants: "Варіанти",
         Product.images: "Фото",
+        Product.photo_search_at: "Фото",
         Product.torgsoft_model_id: "Код моделі Торгсофт",
         Product.created_at: "Створено",
         Product.updated_at: "Змінено",
@@ -317,9 +332,116 @@ class StockImportView(BaseView):
         async with self.session_maker() as session:
             report = await import_stock(session, parsed, apply=apply, zero_missing=zero_missing)
         result["report"] = report
+        if apply and settings.vivat_photos:
+            photos.photo_job.start(self.session_maker)  # уже йде — нові товари візьме наступний запуск
+            result["photo_search"] = True
         if not apply and len(content) <= MAX_EMBED_BYTES:
             result |= {"content_b64": base64.b64encode(content).decode(), "filename": filename}
         return result
+
+
+class VivatPhotosView(BaseView):
+    """Сторінка «Фото з Vivat»: як іде пошук і для яких товарів фото не знайшлося."""
+
+    name = "Фото з Vivat"
+    icon = "fa-solid fa-images"
+    session_maker = SessionLocal
+
+    @expose("/vivat-photos", methods=["GET", "POST"])
+    async def vivat_photos(self, request: Request):
+        if request.method == "POST":
+            form = await request.form()
+            if form.get("action") == "retry":
+                photos.photo_job.start(self.session_maker, retry=True)
+            return RedirectResponse(str(request.url), status_code=303)
+
+        no_photos = ~Product.images.any()
+        async with self.session_maker() as session:
+            not_found = list(
+                await session.scalars(
+                    select(Product)
+                    .where(no_photos, Product.photo_search_at.is_not(None))
+                    .options(selectinload(Product.variants))
+                    .order_by(Product.name)
+                )
+            )
+            waiting = await session.scalar(
+                select(func.count(Product.id)).where(no_photos, Product.photo_search_at.is_(None))
+            )
+        ctx = {"job": photos.photo_job, "not_found": not_found, "waiting": waiting}
+        return await self.templates.TemplateResponse(request, "vivat_photos.html", ctx)
+
+
+class ProductPhotosView(BaseView):
+    """Фото одного товару: завантажити з комп'ютера, змінити порядок, видалити.
+    Відкривається з товару («Фото: … — змінити») або зі сторінки «Фото з Vivat»."""
+
+    name = "Фото товару"
+    session_maker = SessionLocal
+
+    def is_visible(self, request: Request) -> bool:  # у меню не показуємо: сторінка для конкретного товару
+        return False
+
+    @expose("/product-photos/{product_id}", methods=["GET", "POST"])
+    async def product_photos(self, request: Request):
+        product_id = int(request.path_params["product_id"])
+        errors: list[str] = []
+        async with self.session_maker() as session:
+            product = await session.scalar(
+                select(Product)
+                .where(Product.id == product_id)
+                .options(selectinload(Product.images), selectinload(Product.variants))
+            )
+            if product is None:
+                return RedirectResponse(str(request.url_for("admin:list", identity="product")), status_code=303)
+            if request.method == "POST":
+                errors = await self._change(request, session, product)
+                if not errors:
+                    return RedirectResponse(str(request.url), status_code=303)
+                await session.refresh(product, ["images"])
+            ctx = {"product": product, "errors": errors, "variants": {v.id: str(v) for v in product.variants}}
+            return await self.templates.TemplateResponse(request, "product_photos.html", ctx)
+
+    async def _change(self, request: Request, session, product: Product) -> list[str]:
+        form = await request.form()
+        action = form.get("action")
+        images = list(product.images)
+        errors: list[str] = []
+
+        if action == "upload":
+            variant_ids = {v.id for v in product.variants}
+            raw = str(form.get("variant_id") or "")
+            variant_id = int(raw) if raw.isdigit() and int(raw) in variant_ids else None
+            uploads = [f for f in form.getlist("files") if isinstance(f, StarletteUploadFile) and f.filename]
+            if not uploads:
+                return ["Оберіть фото"]
+            for upload in uploads:
+                try:
+                    url = media.save_image(product.id, await upload.read(media.MAX_IMAGE_BYTES + 1))
+                except ValueError as e:
+                    errors.append(f"«{upload.filename}»: {e}")
+                    continue
+                images.append(ProductImage(product_id=product.id, variant_id=variant_id, url=url))
+                session.add(images[-1])
+        else:
+            raw = str(form.get("image_id") or "")
+            image = next((i for i in images if str(i.id) == raw), None)
+            if image is None:
+                return ["Фото не знайдено — можливо, його вже видалили"]
+            index = images.index(image)
+            if action == "delete":
+                images.remove(image)
+                await session.delete(image)
+                media.delete_image(image.url)
+            elif action == "up" and index > 0:
+                images[index - 1], images[index] = images[index], images[index - 1]
+            elif action == "down" and index < len(images) - 1:
+                images[index + 1], images[index] = images[index], images[index + 1]
+
+        for order, image in enumerate(images):  # перше фото — головне на сайті
+            image.sort_order = order
+        await session.commit()
+        return errors
 
 
 def setup_admin(app) -> Admin:
@@ -333,4 +455,6 @@ def setup_admin(app) -> Admin:
     for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
         admin.add_view(view)
     admin.add_view(StockImportView)
+    admin.add_view(VivatPhotosView)
+    admin.add_view(ProductPhotosView)
     return admin

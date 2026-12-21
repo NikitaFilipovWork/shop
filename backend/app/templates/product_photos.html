@@ -1,0 +1,64 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Фото: {{ product.name }}</h3>
+      <div class="card-actions">
+        <a href="{{ url_for('admin:details', identity='product', pk=product.id) }}">← до товару</a>
+      </div>
+    </div>
+    <div class="card-body">
+      {% for e in errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
+
+      <form method="POST" enctype="multipart/form-data" class="mb-4">
+        <input type="hidden" name="action" value="upload">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-6">
+            <label class="form-label">Фото з комп'ютера (JPG, PNG, WebP; можна кілька)</label>
+            <input class="form-control" type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple>
+          </div>
+          {% if variants|length > 1 %}
+          <div class="col-md-3">
+            <label class="form-label">Для якого кольору</label>
+            <select class="form-select" name="variant_id">
+              <option value="">Для всіх кольорів</option>
+              {% for id, label in variants.items() %}<option value="{{ id }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="col-md-3"><button class="btn btn-primary" type="submit">Додати фото</button></div>
+        </div>
+      </form>
+
+      {% if product.images %}
+      <p class="text-secondary">Перше фото — головне: його видно в каталозі.</p>
+      <div class="row g-3">
+        {% for image in product.images %}
+        <div class="col-6 col-md-3">
+          <div class="card">
+            <img src="{{ image.url }}" class="card-img-top" style="aspect-ratio:1;object-fit:contain;background:#fff" alt="">
+            <div class="card-body p-2">
+              <div class="small text-secondary mb-2">
+                {% if loop.first %}<b>Головне</b>{% endif %}
+                {% if variants|length > 1 %}{% if loop.first %} · {% endif %}{{ variants.get(image.variant_id, "Для всіх кольорів") }}{% endif %}
+              </div>
+              <form method="POST" class="d-flex gap-1">
+                <input type="hidden" name="image_id" value="{{ image.id }}">
+                <button class="btn btn-sm" name="action" value="up" title="Раніше" {% if loop.first %}disabled{% endif %}>←</button>
+                <button class="btn btn-sm" name="action" value="down" title="Пізніше" {% if loop.last %}disabled{% endif %}>→</button>
+                <button class="btn btn-sm btn-outline-danger ms-auto" name="action" value="delete"
+                        onclick="return confirm('Видалити це фото?')">Видалити</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p>Фото ще немає.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

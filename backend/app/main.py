@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import media
 from app.api import api_router
 from app.config import settings
 
@@ -15,6 +16,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+app.include_router(media.router)
 
 from app.admin import setup_admin  # noqa: E402  (после создания app)
 

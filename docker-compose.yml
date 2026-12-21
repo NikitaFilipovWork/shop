@@ -37,6 +37,9 @@ services:
       LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media  # фото товарів (з Vivat і завантажені вручну) — не губляться при перезбиранні
 
   web:
     build: ./frontend
@@ -47,3 +50,4 @@ services:
 
 volumes:
   pgdata:
+  media:

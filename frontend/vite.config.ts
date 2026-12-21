@@ -8,6 +8,7 @@ export default defineConfig({
     // В разработке запросы /api/* уходят на FastAPI, поэтому CORS не мешает.
     proxy: {
       '/api': process.env.API_URL ?? 'http://127.0.0.1:8000',
+      '/media': process.env.API_URL ?? 'http://127.0.0.1:8000',  // фото товарів
     },
   },
   test: {

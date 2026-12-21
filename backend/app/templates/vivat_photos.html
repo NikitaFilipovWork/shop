@@ -1,0 +1,67 @@
+{% extends "sqladmin/layout.html" %}
+{% block head %}
+{{ super() }}
+{% if job.running %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Фото з Vivat</h3></div>
+    <div class="card-body">
+      <p class="text-secondary">
+        Після кожного «Застосувати» в <a href="{{ url_for('admin:view-import_stock') }}">імпорті залишків</a>
+        магазин сам шукає фото на сайті Vivat (cc.vivat.in.ua) за артикулом — для нових товарів без фото.
+        Товари, у яких фото вже є (з Vivat чи завантажені вручну), не змінюються.
+      </p>
+
+      {% if job.running %}
+      <div class="alert alert-info">
+        Шукаємо фото… Перевірено {{ job.report.checked }} з {{ job.report.total }}.
+        Сторінка оновлюється сама.
+      </div>
+      {% elif job.report %}
+      <div class="alert {% if job.error or job.report.unavailable %}alert-warning{% else %}alert-success{% endif %}">
+        Останній пошук: перевірено <b>{{ job.report.checked }}</b> з {{ job.report.total }},
+        знайдено фото: <b>{{ job.report.found }}</b> (усього фото: {{ job.report.images }}),
+        не знайдено: <b>{{ job.report.not_found|length }}</b>.
+        {% if job.report.unavailable %}<br>Сайт Vivat не відповідав — пошук зупинено, решту товарів спробуємо наступного разу.{% endif %}
+        {% if job.error %}<br>Помилка: {{ job.error }}{% endif %}
+      </div>
+      {% endif %}
+
+      {% if waiting %}<p>Ще не шукали: <b>{{ waiting }}</b> товарів без фото.</p>{% endif %}
+
+      <form method="POST">
+        <button class="btn btn-primary" type="submit" name="action" value="retry" {% if job.running %}disabled{% endif %}>
+          Шукати ще раз для всіх товарів без фото
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="col-12">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Фото не знайдено на Vivat ({{ not_found|length }})</h3></div>
+    <div class="card-body">
+      {% if not_found %}
+      <p class="text-secondary">Додайте фото цим товарам вручну.</p>
+      <table class="table table-sm">
+        <thead><tr><th>Товар</th><th>Артикул</th><th></th></tr></thead>
+        <tbody>
+        {% for p in not_found %}
+        <tr>
+          <td>{{ p.name }}</td>
+          <td>{{ p.variants|map(attribute="sku")|select|join(", ") }}</td>
+          <td><a class="btn btn-sm" href="{{ url_for('admin:view-product_photos', product_id=p.id) }}">Додати фото</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>Таких товарів немає.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

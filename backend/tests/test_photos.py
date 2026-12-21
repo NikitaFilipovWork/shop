@@ -1,0 +1,143 @@
+"""Фото з Vivat для товарів без фото: перший раз — для всіх, потім — лише для нових."""
+
+from decimal import Decimal
+from pathlib import Path
+
+import httpx2
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm import selectinload
+
+from app import photos, vivat
+from app.models import Product, ProductImage
+
+D = Decimal
+FIXTURES = Path(__file__).parent / "fixtures"
+PRODUCT_PAGE = (FIXTURES / "vivat_product.html").read_text(encoding="utf-8")
+
+
+def search_page(*skus: str) -> str:
+    rows = "".join(
+        f'<tr class="open-adap-info" data-attr-product="{i}"><td><table>'
+        f"<tr><th>Артикул</th><td>{sku.lower()}</td></tr></table></td></tr>"
+        for i, sku in enumerate(skus, start=100)
+    )
+    return f"<table>{rows}</table>"
+
+
+def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: bool = False):
+    """known: артикул → скільки фото в нього на Vivat."""
+    product_ids = {100 + i: sku for i, sku in enumerate(known)}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if calls is not None:
+            calls.append(str(request.url))
+        if down:
+            return httpx2.Response(503)
+        path = request.url.path
+        if path == "/filter":
+            return httpx2.Response(200, text=search_page(*known))
+        if path.startswith("/product/"):
+            sku = product_ids[int(path.rsplit("/", 1)[1])]
+            links = "".join(f'<a href="/images/800x800/image/LKImages/{sku}_{n:02}.jpg">' for n in range(1, known[sku] + 1))
+            return httpx2.Response(200, text=links)
+        if path.endswith(".jpg"):
+            return httpx2.Response(200, content=b"\xff\xd8\xff" + path.encode())
+        return httpx2.Response(404)
+
+    return httpx2.MockTransport(handler)
+
+
+async def load(session, name: str) -> Product:
+    session.expire_all()
+    return await session.scalar(
+        select(Product).where(Product.name == name).options(selectinload(Product.images), selectinload(Product.variants))
+    )
+
+
+async def run(session, transport, **kw) -> photos.PhotoReport:
+    async with vivat.client(transport) as http:
+        return await photos.fetch_vivat_photos(session, http=http, **kw)
+
+
+async def test_photos_saved_for_products_without_photos(session, make_product, media_dir):
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+
+    report = await run(session, fake_vivat({"DC25-160": 2}))
+
+    product = await load(session, "Ланчбокс")
+    assert [i.sort_order for i in product.images] == [0, 1]
+    assert all(i.variant_id is None for i in product.images)  # один варіант — фото спільні
+    assert all(i.url.startswith(f"/media/products/{product.id}/") for i in product.images)
+    assert len(list((media_dir / "products" / str(product.id)).iterdir())) == 2
+    assert product.photo_search_at is not None
+    assert (report.checked, report.found, report.images, report.not_found) == (1, 1, 2, [])
+
+
+async def test_each_color_gets_its_own_photos(session, make_product):
+    await make_product(
+        "Папка 1207",
+        slug="p",
+        variants=[
+            {"sku": "1207-02-A", "color": "Синій", "price": D("81"), "stock": 1},
+            {"sku": "1207-04-A", "color": "Зелений", "price": D("81"), "stock": 1},
+        ],
+    )
+
+    await run(session, fake_vivat({"1207-02-A": 1, "1207-04-A": 2}))
+
+    product = await load(session, "Папка 1207")
+    blue, green = product.variants
+    assert sorted((i.variant_id, i.sort_order) for i in product.images) == [(blue.id, 0), (green.id, 1), (green.id, 2)]
+
+
+async def test_not_found_reported_and_not_searched_again(session, make_product):
+    await make_product("Брелок", slug="b", variants=[{"sku": "HP25-3001-1", "price": D("140"), "stock": 1}])
+
+    report = await run(session, fake_vivat({}))
+    assert report.not_found == ["Брелок (HP25-3001-1)"]
+
+    calls: list[str] = []
+    report = await run(session, fake_vivat({}, calls))
+    assert calls == [] and report.checked == 0  # уже шукали — автоматично не повторюємо
+
+    report = await run(session, fake_vivat({"HP25-3001-1": 1}), retry=True)  # кнопка «Шукати ще раз»
+    assert report.found == 1
+    assert len((await load(session, "Брелок")).images) == 1
+
+
+async def test_products_with_photos_are_never_touched(session, make_product):
+    product = await make_product("Термос", slug="t", variants=[{"sku": "T-1", "price": D("599"), "stock": 1}])
+    session.add(ProductImage(product_id=product.id, url="/media/manual.jpg", sort_order=0))
+    await session.commit()
+    calls: list[str] = []
+
+    report = await run(session, fake_vivat({"T-1": 3}, calls), retry=True)
+
+    assert calls == [] and report.checked == 0
+    assert [i.url for i in (await load(session, "Термос")).images] == ["/media/manual.jpg"]
+
+
+async def test_vivat_down_stops_without_marking_products(session, make_product):
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+
+    report = await run(session, fake_vivat({"DC25-160": 1}, down=True))
+
+    assert report.unavailable is True
+    assert report.not_found == []
+    assert (await load(session, "Ланчбокс")).photo_search_at is None  # наступного разу спробуємо знову
+
+
+async def test_background_job_reports_progress(session, make_product, monkeypatch):
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+    monkeypatch.setattr(vivat, "transport", fake_vivat({"DC25-160": 1}))
+    job = photos.PhotoJob()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+
+    assert job.start(factory) is True
+    assert job.start(factory) is False  # уже йде — другий раз не запускаємо
+    await job.task
+
+    assert job.running is False
+    assert job.report.found == 1 and job.report.total == 1
+    assert job.finished_at is not None

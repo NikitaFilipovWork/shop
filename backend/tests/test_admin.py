@@ -381,3 +381,199 @@ async def test_import_link_in_menu(admin_client):
     await login(admin_client)
     r = await admin_client.get("/admin/order/list")
     assert "/admin/import-stock" in r.text
+
+
+# ---------- Фото з Vivat ----------
+
+
+@pytest.fixture
+def fresh_photo_job(monkeypatch):
+    from app import photos
+
+    job = photos.PhotoJob()
+    monkeypatch.setattr(photos, "photo_job", job)
+    return job
+
+
+def vivat_with(sku: str):
+    import httpx2
+
+    def handler(request):
+        path = request.url.path
+        if path == "/filter":
+            return httpx2.Response(200, text=f'<tr data-attr-product="1"><th>Артикул</th><td>{sku}</td></tr>')
+        if path == "/product/1":
+            return httpx2.Response(200, text='<a href="/images/800x800/image/LKImages/a_01.jpg">')
+        if path.endswith(".jpg"):
+            return httpx2.Response(200, content=b"\xff\xd8\xff photo")
+        return httpx2.Response(404)
+
+    return httpx2.MockTransport(handler)
+
+
+async def test_vivat_photos_page_requires_login(admin_client):
+    r = await admin_client.get("/admin/vivat-photos")
+    assert r.status_code in (302, 303)
+
+
+async def test_vivat_photos_page_lists_products_without_photos(admin_client, session, make_product, fresh_photo_job):
+    from datetime import UTC, datetime
+
+    searched = await make_product("Брелок", slug="b", variants=[{"sku": "HP25-3001-1", "price": Decimal("140"), "stock": 1}])
+    searched.photo_search_at = datetime.now(UTC)
+    await make_product("Пенал новий", slug="n", variants=[{"sku": "N-1", "price": Decimal("99"), "stock": 1}])
+    await session.commit()
+    await login(admin_client)
+
+    r = await admin_client.get("/admin/vivat-photos")
+
+    assert r.status_code == 200
+    assert "Фото з Vivat" in r.text
+    assert "Брелок" in r.text and "HP25-3001-1" in r.text
+    assert f"/admin/product-photos/{searched.id}" in r.text  # додати фото вручну
+    assert "Шукати ще раз" in r.text
+
+
+async def test_vivat_photos_retry_button(admin_client, session, make_product, fresh_photo_job, monkeypatch):
+    from datetime import UTC, datetime
+
+    from app import vivat
+
+    product = await make_product("Брелок", slug="b", variants=[{"sku": "HP25-3001-1", "price": Decimal("140"), "stock": 1}])
+    product.photo_search_at = datetime.now(UTC)
+    await session.commit()
+    monkeypatch.setattr(vivat, "transport", vivat_with("hp25-3001-1"))
+    await login(admin_client)
+
+    r = await admin_client.post("/admin/vivat-photos", data={"action": "retry"}, follow_redirects=True)
+    await fresh_photo_job.task
+
+    assert r.status_code == 200
+    assert fresh_photo_job.report.found == 1
+    r = await admin_client.get("/admin/vivat-photos")
+    assert "знайдено фото: <b>1</b>" in r.text
+
+
+async def test_import_apply_starts_photo_search(admin_client, session, fresh_photo_job, monkeypatch):
+    from app import vivat
+
+    monkeypatch.setattr(settings, "vivat_photos", True)
+    monkeypatch.setattr(vivat, "transport", vivat_with("new-1"))
+    await login(admin_client)
+
+    r = await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "apply"},
+        files={"file": ("stan.xlsx", stock_xlsx([["Артикул", "Назва", "Залишок", "Ціна"], ["NEW-1", "Пенал", 3, 250]]), XLSX)},
+    )
+    await fresh_photo_job.task
+
+    assert "/admin/vivat-photos" in r.text
+    assert fresh_photo_job.report.found == 1
+
+
+async def test_import_check_does_not_start_photo_search(admin_client, fresh_photo_job, monkeypatch):
+    monkeypatch.setattr(settings, "vivat_photos", True)
+    await login(admin_client)
+
+    await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "check"},
+        files={"file": ("stan.xlsx", stock_xlsx([["Артикул", "Залишок"], ["K-1", 2]]), XLSX)},
+    )
+
+    assert fresh_photo_job.task is None
+
+
+# ---------- Фото товару вручну ----------
+
+JPEG = b"\xff\xd8\xff\xe0 photo"
+PNG = b"\x89PNG\r\n\x1a\n photo"
+
+
+async def images_of(session, product_id):
+    from app.models import ProductImage
+
+    session.expire_all()
+    return list(
+        await session.scalars(
+            select(ProductImage).where(ProductImage.product_id == product_id).order_by(ProductImage.sort_order)
+        )
+    )
+
+
+async def test_product_photos_page_requires_login(admin_client, make_product):
+    product = await make_product("Пенал", slug="p")
+    r = await admin_client.get(f"/admin/product-photos/{product.id}")
+    assert r.status_code in (302, 303)
+
+
+async def test_upload_photos_for_color(admin_client, session, make_product, media_dir):
+    product = await make_product(
+        "Пенал",
+        slug="p",
+        variants=[
+            {"sku": "P-1", "color": "Синій", "price": Decimal("99"), "stock": 1},
+            {"sku": "P-2", "color": "Рожевий", "price": Decimal("99"), "stock": 1},
+        ],
+    )
+    pink_id = product.variants[1].id
+    await login(admin_client)
+
+    r = await admin_client.post(
+        f"/admin/product-photos/{product.id}",
+        data={"action": "upload", "variant_id": str(pink_id)},
+        files=[("files", ("a.jpg", JPEG, "image/jpeg")), ("files", ("b.png", PNG, "image/png"))],
+        follow_redirects=True,
+    )
+
+    assert r.status_code == 200
+    images = await images_of(session, product.id)
+    assert [(i.variant_id, i.sort_order) for i in images] == [(pink_id, 0), (pink_id, 1)]
+    for image in images:
+        assert image.url in r.text  # фото видно на сторінці
+        assert (media_dir / image.url.removeprefix("/media/")).exists()
+
+
+async def test_upload_not_a_photo_shows_error(admin_client, session, make_product):
+    product = await make_product("Пенал", slug="p")
+    await login(admin_client)
+
+    r = await admin_client.post(
+        f"/admin/product-photos/{product.id}",
+        data={"action": "upload", "variant_id": ""},
+        files=[("files", ("price.xlsx", b"PK\x03\x04 not a photo", "application/octet-stream"))],
+    )
+
+    assert "price.xlsx" in r.text and "Це не фото" in r.text
+    assert await images_of(session, product.id) == []
+
+
+async def test_delete_and_reorder_photos(admin_client, session, make_product, media_dir):
+    from app import media
+    from app.models import ProductImage
+
+    product = await make_product("Пенал", slug="p")
+    urls = [media.save_image(product.id, JPEG) for _ in range(3)]
+    session.add_all(ProductImage(product_id=product.id, url=u, sort_order=n) for n, u in enumerate(urls))
+    await session.commit()
+    product_id = product.id
+    first_id, _, third_id = [i.id for i in await images_of(session, product_id)]
+    await login(admin_client)
+
+    await admin_client.post(f"/admin/product-photos/{product_id}", data={"action": "up", "image_id": str(third_id)})
+    assert [i.url for i in await images_of(session, product_id)] == [urls[0], urls[2], urls[1]]
+
+    await admin_client.post(f"/admin/product-photos/{product_id}", data={"action": "delete", "image_id": str(first_id)})
+    assert [i.url for i in await images_of(session, product_id)] == [urls[2], urls[1]]
+    assert not (media_dir / urls[0].removeprefix("/media/")).exists()
+
+
+async def test_product_admin_links_to_photos_page(admin_client, make_product):
+    product = await make_product("Пенал", slug="p")
+    await login(admin_client)
+
+    r = await admin_client.get(f"/admin/product/details/{product.id}")
+    assert f"/admin/product-photos/{product.id}" in r.text
+    r = await admin_client.get("/admin/product/list")
+    assert f"/admin/product-photos/{product.id}" in r.text

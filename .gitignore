@@ -13,3 +13,6 @@ dist/
 .idea/
 .vscode/
 .DS_Store
+
+# Фото товарів (локально)
+backend/media/

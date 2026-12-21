@@ -17,6 +17,27 @@ from app.main import app
 from app.models import Base, Category, Product, Variant
 
 
+@pytest.fixture(autouse=True)
+def media_dir(tmp_path, monkeypatch):
+    """Фото в тестах пишуться в тимчасову папку, а не в справжню media."""
+    from app.config import settings
+
+    path = tmp_path / "media"
+    monkeypatch.setattr(settings, "media_dir", str(path))
+    return path
+
+
+@pytest.fixture(autouse=True)
+def no_real_vivat(monkeypatch):
+    """Тести ніколи не ходять на справжній сайт Vivat і не запускають фоновий пошук фото самі."""
+    from app import photos, vivat
+    from app.config import settings
+
+    monkeypatch.setattr(vivat, "transport", httpx2.MockTransport(lambda request: httpx2.Response(404)))
+    monkeypatch.setattr(settings, "vivat_photos", False)
+    monkeypatch.setattr(photos, "REQUEST_DELAY", 0)
+
+
 @pytest.fixture
 async def session() -> AsyncIterator[AsyncSession]:
     engine = create_async_engine(

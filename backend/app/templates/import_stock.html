@@ -36,6 +36,15 @@
 </div>
 {% endif %}
 
+{% if photo_search %}
+<div class="col-12">
+  <div class="alert alert-info">
+    Шукаємо фото на Vivat для нових товарів — це йде у фоні, сторінку можна закрити.
+    Результат: <a href="{{ url_for('admin:view-vivat_photos') }}">Фото з Vivat</a>.
+  </div>
+</div>
+{% endif %}
+
 {% if report %}
 <div class="col-12">
   <div class="card">

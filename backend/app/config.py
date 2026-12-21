@@ -41,5 +41,12 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Папка, де лежать фото товарів (на сайті — /media/...).
+    media_dir: str = "media"
+    # Каталог постачальника Vivat: звідси підтягуємо фото за артикулом (див. app/vivat.py).
+    vivat_url: str = "https://cc.vivat.in.ua"
+    # Шукати фото на Vivat автоматично після «Застосувати» в імпорті залишків.
+    vivat_photos: bool = True
+
 
 settings = Settings()
