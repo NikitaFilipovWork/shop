@@ -295,9 +295,7 @@ def _status_label(model, _attr) -> Markup:
 
 
 def _delivery_label(model, _attr) -> str:
-    if model.delivery_method == "pickup":
-        return "Самовивіз"
-    return f"Нова Пошта: {model.np_city_name}, {model.np_warehouse_name}"
+    return model.delivery_text
 
 
 class OrderAdmin(ModelView, model=Order):

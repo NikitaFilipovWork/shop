@@ -205,3 +205,19 @@ async def test_order_not_found_by_number(client, kite):
 
     # За номером (його легко вгадати) замовлення не видно — лише за секретним токеном.
     assert (await client.get(f"/api/orders/{created['number']}")).status_code == 404
+
+
+async def test_np_address_typed_by_hand(client, session, kite):
+    """Довідник Нової Пошти не відповідав: приймаємо вписане вручну, а менеджер бачить, що адресу треба звірити."""
+    from app import notifications
+
+    payload = order_payload([{"variant_id": kite.variants[0].id, "qty": 1}])
+    payload["delivery"] = {"method": "nova_poshta", "city_ref": None, "city_name": " Львів ", "warehouse_ref": "", "warehouse_name": "№5"}
+    r = await client.post("/api/orders", json=payload)
+    assert r.status_code == 201, r.text
+    order = await session.scalar(select(Order).options(selectinload(Order.items)))
+    assert (order.np_city_name, order.np_city_ref, order.np_warehouse_ref) == ("Львів", None, None)
+    assert "Львів, №5 (вписано вручну — звірте адресу)" in notifications.new_order(order)
+
+    payload["delivery"]["warehouse_name"] = "   "
+    assert (await client.post("/api/orders", json=payload)).status_code == 422

@@ -97,3 +97,10 @@ def test_site_does_not_depend_on_foreign_servers():
     for name in ("index.html", "nginx.conf"):
         text = (frontend / name).read_text()
         assert "googleapis" not in text and "gstatic" not in text, name
+
+
+def test_survives_database_restart():
+    """Після перезапуску бази (оновлення, перезавантаження) старі з'єднання перевіряємо, а не падаємо з 500."""
+    from app.db import engine
+
+    assert engine.pool._pre_ping is True

@@ -81,7 +81,14 @@ export type OrderRequest = {
   customer: { name: string; phone: string; email: string | null }
   delivery:
     | { method: 'pickup' }
-    | { method: 'nova_poshta'; city_ref: string; city_name: string; warehouse_ref: string; warehouse_name: string }
+    | {
+        method: 'nova_poshta'
+        /** null — довідник Нової Пошти не відповідав, адресу вписано вручну. */
+        city_ref: string | null
+        city_name: string
+        warehouse_ref: string | null
+        warehouse_name: string
+      }
   comment: string
   items: { variant_id: number; qty: number }[]
 }

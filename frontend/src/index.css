@@ -60,6 +60,10 @@ a {
   color: var(--deep);
   text-decoration: none;
 }
+p a {
+  text-decoration: underline; /* у тексті посилання має вирізнятися не лише кольором */
+  text-underline-offset: 2px;
+}
 a:hover {
   color: var(--link-hover);
 }
@@ -1466,4 +1470,7 @@ a:hover {
   border: 1px solid var(--field);
   border-radius: 10px;
   font: inherit;
+}
+.combo__list--note {
+  padding: 12px 14px;
 }

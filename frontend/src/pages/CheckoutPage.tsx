@@ -9,6 +9,7 @@ import { formatPrice } from '../lib/format'
 import { isAvailable } from '../lib/cart'
 import { loadCustomer, saveCustomer } from '../lib/customer'
 import { rememberOrder } from '../lib/myOrders'
+import { cityLabel } from '../lib/address'
 import { normalizeUaPhone } from '../lib/phone'
 import { useTitle } from '../lib/useTitle'
 
@@ -47,7 +48,7 @@ export function CheckoutPage() {
     if (name.trim().length < 2) e.name = "Вкажіть ім'я та прізвище"
     if (!normalizeUaPhone(phone)) e.phone = 'Вкажіть український номер, наприклад 067 123 45 67'
     if (email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) e.email = 'Перевірте email'
-    if (method === 'nova_poshta' && (!np.city || !np.warehouse)) e.delivery = 'Оберіть місто й відділення Нової Пошти'
+    if (method === 'nova_poshta' && !(np.city?.name.trim() && np.warehouse?.name.trim())) e.delivery = 'Оберіть місто й відділення Нової Пошти'
     return e
   }
 
@@ -65,10 +66,10 @@ export function CheckoutPage() {
           ? { method: 'pickup' }
           : {
               method: 'nova_poshta',
-              city_ref: np.city!.ref,
-              city_name: np.city!.name,
-              warehouse_ref: np.warehouse!.ref,
-              warehouse_name: np.warehouse!.name,
+              city_ref: np.city!.ref || null,
+              city_name: cityLabel(np.city!),
+              warehouse_ref: np.warehouse!.ref || null,
+              warehouse_name: np.warehouse!.name.trim(),
             },
       comment: comment.trim(),
       items: items.map((i) => ({ variant_id: i.variantId, qty: i.qty })),
@@ -86,7 +87,8 @@ export function CheckoutPage() {
         const detail = (err.body as { detail?: { items?: StockProblem[] } })?.detail
         setStockProblems(detail?.items ?? [])
       } else {
-        setErrors({ form: 'Не вдалося оформити замовлення. Перевірте дані й спробуйте ще раз.' })
+        const detail = err instanceof ApiError && err.status === 429 ? (err.body as { detail?: string } | null)?.detail : null
+        setErrors({ form: detail ?? 'Не вдалося оформити замовлення. Перевірте дані й спробуйте ще раз.' })
       }
     } finally {
       setSending(false)

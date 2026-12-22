@@ -37,18 +37,24 @@ class CustomerIn(BaseModel):
     email: Email | None = None
 
 
+def _blank_to_none(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+Optional64 = Annotated[str | None, Field(max_length=64), AfterValidator(_blank_to_none)]
+
+
 class DeliveryIn(BaseModel):
     method: Literal["pickup", "nova_poshta"]
-    city_ref: str | None = Field(None, max_length=64)
-    city_name: str | None = Field(None, max_length=200)
-    warehouse_ref: str | None = Field(None, max_length=64)
-    warehouse_name: str | None = Field(None, max_length=300)
+    # ref — код із довідника Нової Пошти; порожній, якщо довідник не відповідав і адресу вписали вручну.
+    city_ref: Optional64 = None
+    city_name: Annotated[str | None, Field(max_length=200), AfterValidator(_blank_to_none)] = None
+    warehouse_ref: Optional64 = None
+    warehouse_name: Annotated[str | None, Field(max_length=300), AfterValidator(_blank_to_none)] = None
 
     @model_validator(mode="after")
     def _np_needs_address(self):
-        if self.method == "nova_poshta" and not all(
-            (self.city_ref, self.city_name, self.warehouse_ref, self.warehouse_name)
-        ):
+        if self.method == "nova_poshta" and not (self.city_name and self.warehouse_name):
             raise ValueError("Для Нової Пошти оберіть місто й відділення")
         return self
 

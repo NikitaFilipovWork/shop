@@ -72,7 +72,7 @@ function SearchForm() {
         placeholder="Що шукаєте? Наприклад: пенал для дівчинки"
         value={q}
         autoComplete="off"
-        aria-controls={listId}
+        aria-controls={suggestions.length > 0 ? listId : undefined}
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           setQ(e.target.value)

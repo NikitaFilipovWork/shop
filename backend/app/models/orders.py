@@ -87,6 +87,14 @@ class Order(TimestampMixin, Base):
         back_populates="order", cascade="all, delete-orphan", order_by="Payment.id"
     )
 
+    @property
+    def delivery_text(self) -> str:
+        """Куди доставити — для менеджера."""
+        if self.delivery_method == DeliveryMethod.pickup:
+            return "Самовивіз"
+        by_hand = "" if self.np_warehouse_ref else " (вписано вручну — звірте адресу)"
+        return f"Нова Пошта: {self.np_city_name}, {self.np_warehouse_name}{by_hand}"
+
     def __str__(self) -> str:
         return f"№{self.number}"
 

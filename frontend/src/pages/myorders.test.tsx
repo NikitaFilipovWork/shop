@@ -114,6 +114,7 @@ describe('підказки в пошуку', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('listbox', { name: 'Підказки' })).not.toBeInTheDocument()
+    expect(box).not.toHaveAttribute('aria-controls') // списку немає — читачу екрана нікуди вказувати
 
     await userEvent.type(box, 'м')
     await screen.findByRole('listbox', { name: 'Підказки' })

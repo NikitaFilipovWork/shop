@@ -11,6 +11,7 @@ describe('каталог', () => {
     renderApp('/catalog')
     const card = (await screen.findByText(backpack.name)).closest('article')!
     expect(within(card).getByText('від')).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: /^Кольори: / })).toBeInTheDocument()
     expect(within(screen.getByText(thermos.name).closest('article')!).queryByText('від')).not.toBeInTheDocument()
   })
 

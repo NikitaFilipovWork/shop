@@ -18,18 +18,12 @@ def _admin_link(order: Order) -> str:
     return f"{settings.api_url.rstrip('/')}/admin/order/details/{order.id}"
 
 
-def _delivery(order: Order) -> str:
-    if order.delivery_method == "pickup":
-        return "Самовивіз"
-    return f"Нова Пошта: {order.np_city_name}, {order.np_warehouse_name}"
-
-
 def new_order(order: Order) -> str:
     lines = [
         f"🛒 <b>Нове замовлення №{order.number}</b> — {money(order.total)}, очікує оплати",
         "",
         f"{escape(order.customer_name)}, {escape(order.customer_phone)}",
-        escape(_delivery(order)),
+        escape(order.delivery_text),
         "",
     ]
     for item in order.items:
@@ -48,7 +42,7 @@ def order_paid(order: Order, shortages: list | None = None) -> str:
         [
             f"✅ <b>Оплачено замовлення №{order.number}</b> — {money(order.total)}{mode}",
             f"{escape(order.customer_name)}, {escape(order.customer_phone)}",
-            escape(_delivery(order)),
+            escape(order.delivery_text),
             *(["", "⚠️ <b>Не вистачає на складі</b> (продали, поки покупець платив):"] if shortages else []),
             *(f"• {escape(str(s))}" for s in shortages or []),
             "",

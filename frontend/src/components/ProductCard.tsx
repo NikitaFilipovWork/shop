@@ -66,7 +66,7 @@ export function ProductCard({ p }: { p: ProductListItem }) {
           {p.name}
         </Link>
         {p.colors.length > 1 && (
-          <div className="card__colors" aria-label={`Кольори: ${p.colors.map((c) => c.name).join(', ')}`}>
+          <div className="card__colors" role="img" aria-label={`Кольори: ${p.colors.map((c) => c.name).join(', ')}`}>
             {p.colors.slice(0, 5).map((c) => (
               <span key={c.name} className="swatch swatch--small" style={{ background: c.hex ?? '#ccc' }} />
             ))}
