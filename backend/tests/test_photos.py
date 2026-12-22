@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app import photos, vivat
-from app.models import Product, ProductImage
+from app.models import Category, Product, ProductImage
 
 D = Decimal
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -25,7 +25,7 @@ def search_page(*skus: str) -> str:
     return f"<table>{rows}</table>"
 
 
-def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: bool = False):
+def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: bool = False, info: str = ""):
     """known: артикул → скільки фото в нього на Vivat."""
     product_ids = {100 + i: sku for i, sku in enumerate(known)}
 
@@ -40,7 +40,7 @@ def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: b
         if path.startswith("/product/"):
             sku = product_ids[int(path.rsplit("/", 1)[1])]
             links = "".join(f'<a href="/images/800x800/image/LKImages/{sku}_{n:02}.jpg">' for n in range(1, known[sku] + 1))
-            return httpx2.Response(200, text=links)
+            return httpx2.Response(200, text=info + links)
         if path.endswith(".jpg"):
             return httpx2.Response(200, content=b"\xff\xd8\xff" + path.encode())
         return httpx2.Response(404)
@@ -51,7 +51,9 @@ def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: b
 async def load(session, name: str) -> Product:
     session.expire_all()
     return await session.scalar(
-        select(Product).where(Product.name == name).options(selectinload(Product.images), selectinload(Product.variants))
+        select(Product).where(Product.name == name).options(
+            selectinload(Product.images), selectinload(Product.variants), selectinload(Product.category)
+        )
     )
 
 
@@ -106,7 +108,7 @@ async def test_not_found_reported_and_not_searched_again(session, make_product):
     assert len((await load(session, "Брелок")).images) == 1
 
 
-async def test_products_with_photos_are_never_touched(session, make_product):
+async def test_existing_photos_are_never_touched(session, make_product):
     product = await make_product("Термос", slug="t", variants=[{"sku": "T-1", "price": D("599"), "stock": 1}])
     session.add(ProductImage(product_id=product.id, url="/media/manual.jpg", sort_order=0))
     await session.commit()
@@ -114,8 +116,71 @@ async def test_products_with_photos_are_never_touched(session, make_product):
 
     report = await run(session, fake_vivat({"T-1": 3}, calls), retry=True)
 
-    assert calls == [] and report.checked == 0
+    assert (report.found, report.images) == (1, 0)
+    assert not any(c.endswith(".jpg") for c in calls)
     assert [i.url for i in (await load(session, "Термос")).images] == ["/media/manual.jpg"]
+
+
+# ---------- назва, категорія, характеристики ----------
+
+INFO = """
+<div class="row"><div class="col">Найменування товару:</div><div class="col">Ланчбокс DC</div></div>
+<div class="row"><div class="col">Торгова марка:</div><div class="col"><img src="/Logo/logo_Kite.png" alt="KITE"></div></div>
+<div class="row"><div class="col">Товарна група:</div><div class="col">Ланчбокси</div></div>
+<div id="menu_properties"><div class="row"><div class="col">Вага, г:</div><div class="col">190</div></div></div>
+<a href="https://www.youtube.com/watch?v=JMey_GsJAs4">
+"""
+
+
+async def test_fills_missing_info_and_keeps_our_price(session, make_product):
+    await make_product("Ланчбокс DC DC25-160", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+
+    await run(session, fake_vivat({"DC25-160": 1}, info=INFO))
+
+    product = await load(session, "Ланчбокс DC")  # назва без артикулу
+    assert (product.brand, product.category.name, product.category.slug) == ("Kite", "Ланчбокси", "lanchboksy")
+    assert product.specs == [{"name": "Вага, г", "value": "190"}]
+    assert product.video_url == "https://www.youtube.com/watch?v=JMey_GsJAs4"
+    assert product.vivat_url.endswith("/product/100")
+    assert product.slug == "l"  # адреса сторінки не змінюється
+    assert product.variants[0].price == D("185")
+
+
+async def test_manual_edits_are_kept(session, make_product, make_category):
+    ours = await make_category("Подарунки", slug="podarunky")
+    await make_product(
+        "Мій ланчбокс", slug="l", category=ours, brand="Мій бренд",
+        variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}],
+    )
+
+    await run(session, fake_vivat({"DC25-160": 1}, info=INFO))
+
+    product = await load(session, "Мій ланчбокс")
+    assert (product.brand, product.category.name) == ("Мій бренд", "Подарунки")
+
+
+async def test_same_group_uses_one_category(session, make_product, make_category):
+    existing = await make_category("ланчбокси", slug="lb")  # уже є (регістр інший) — другу не створюємо
+    for sku in ("A-1", "A-2"):
+        await make_product(f"Товар {sku}", slug=sku.lower(), variants=[{"sku": sku, "price": D("1"), "stock": 1}])
+
+    await run(session, fake_vivat({"A-1": 1, "A-2": 1}, info=INFO))
+
+    session.expire_all()
+    assert [c.name for c in await session.scalars(select(Category))] == ["ланчбокси"]
+    products = list(await session.scalars(select(Product)))
+    assert {p.category_id for p in products} == {(await session.scalar(select(Category.id)))}
+
+
+async def test_colors_product_keeps_its_common_name(session, make_product):
+    # На Vivat кожен колір — окремий товар зі своєю назвою; спільну назву моделі не псуємо.
+    await make_product("Папка P-1", slug="p", variants=[
+        {"sku": "P-1", "price": D("81"), "stock": 1}, {"sku": "P-2", "price": D("81"), "stock": 1},
+    ])
+
+    await run(session, fake_vivat({"P-1": 1, "P-2": 1}, info=INFO))
+
+    assert (await load(session, "Папка P-1")).specs
 
 
 async def test_vivat_down_stops_without_marking_products(session, make_product):

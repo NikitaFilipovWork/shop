@@ -43,6 +43,8 @@ export type ProductDetail = {
   category: { name: string; slug: string } | null
   variants: Variant[]
   images: { url: string; variant_id: number | null }[]
+  specs: { name: string; value: string }[]
+  video_url: string | null
 }
 
 export class ApiError extends Error {

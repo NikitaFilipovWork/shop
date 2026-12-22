@@ -45,7 +45,9 @@ export const backpackDetail = {
   description: 'Ортопедична спинка.',
   brand: 'Kite',
   category: { name: 'Рюкзаки', slug: 'riukzaky' },
-  images: [],
+  images: [] as { url: string; variant_id: number | null }[],
+  specs: [] as { name: string; value: string }[],
+  video_url: null as string | null,
   variants: [
     { id: 11, sku: 'K-1', color: 'Синій', color_hex: '#4C5BD4', size: '15 л', price: 2399, old_price: 2899, stock: 3, in_stock: true },
     { id: 12, sku: 'K-2', color: 'Чорний', color_hex: '#2F3640', size: '15 л', price: 2399, old_price: 2899, stock: 0, in_stock: false },

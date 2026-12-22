@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { saveCart } from '../lib/cart'
-import { installFakeApi } from '../test/fakeApi'
+import { backpackDetail, installFakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/render'
 
 const location = () => decodeURIComponent(screen.getByTestId('location').textContent ?? '')
@@ -109,6 +109,43 @@ describe('картка товару', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Купити' }))
     expect(screen.getByRole('link', { name: /Кошик · 1/ })).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('cart')!)[0]).toMatchObject({ variantId: 11, qty: 1, variantLabel: 'Синій / 15 л' })
+  })
+
+  const withDetails = (extra: object) =>
+    installFakeApi((url) => (url.pathname === '/api/products/riukzak-kite' ? { body: { ...backpackDetail, ...extra } } : undefined))
+
+  it('галерея: мініатюри перемикають головне фото', async () => {
+    withDetails({ images: [{ url: '/media/1.jpg', variant_id: null }, { url: '/media/2.jpg', variant_id: null }] })
+    renderApp('/product/riukzak-kite')
+    expect(await screen.findByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/1.jpg')
+    await userEvent.click(screen.getByRole('button', { name: 'Фото 2 з 2' }))
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/2.jpg')
+  })
+
+  it('галерея показує фото обраного кольору, а не чужого', async () => {
+    withDetails({ images: [{ url: '/media/blue.jpg', variant_id: 11 }, { url: '/media/black.jpg', variant_id: 12 }] })
+    renderApp('/product/riukzak-kite')
+    expect(await screen.findByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/blue.jpg')
+    expect(screen.queryByRole('button', { name: /^Фото/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Чорний' }))
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/black.jpg')
+  })
+
+  it('характеристики, артикул і відео', async () => {
+    withDetails({ specs: [{ name: 'Вага, г', value: '790' }], video_url: 'https://www.youtube.com/watch?v=JMey_GsJAs4' })
+    renderApp('/product/riukzak-kite')
+    expect(await screen.findByRole('heading', { name: 'Характеристики' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: 'Вага, г 790' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: 'Артикул K-1' })).toBeInTheDocument()
+    expect(screen.getByTitle('Відео: Рюкзак шкільний Kite')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/JMey_GsJAs4')
+    expect(screen.getByRole('link', { name: 'Дивитися на YouTube' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=JMey_GsJAs4')
+  })
+
+  it('чуже посилання замість YouTube не вбудовуємо', async () => {
+    withDetails({ video_url: 'https://evil.example/watch?v=JMey_GsJAs4' })
+    renderApp('/product/riukzak-kite')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByTitle(/^Відео/)).not.toBeInTheDocument()
   })
 
   it('неіснуючий товар', async () => {

@@ -19,7 +19,7 @@ from wtforms import SelectField
 
 from markupsafe import Markup
 
-from app import media, photos
+from app import media, photos, publish
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Category, Order, Payment, Product, ProductImage, Variant
@@ -94,10 +94,11 @@ class ProductAdmin(ModelView, model=Product):
         Product.category,
         Product.brand,
         Product.description,
+        Product.video_url,
         Product.is_published,
         Product.is_featured,
     ]
-    column_details_exclude_list = [Product.name_search, Product.images]
+    column_details_exclude_list = [Product.name_search, Product.images, Product.specs, Product.vivat_info_at]
     column_formatters = {Product.photo_search_at: _photos_link}
     column_formatters_detail = {Product.photo_search_at: _photos_link}
     column_labels = {
@@ -111,6 +112,8 @@ class ProductAdmin(ModelView, model=Product):
         Product.variants: "Варіанти",
         Product.images: "Фото",
         Product.photo_search_at: "Фото",
+        Product.video_url: "Відео (посилання на YouTube)",
+        Product.vivat_url: "Сторінка на Vivat",
         Product.torgsoft_model_id: "Код моделі Торгсофт",
         Product.created_at: "Створено",
         Product.updated_at: "Змінено",
@@ -340,10 +343,36 @@ class StockImportView(BaseView):
         return result
 
 
-class VivatPhotosView(BaseView):
-    """Сторінка «Фото з Vivat»: як іде пошук і для яких товарів фото не знайшлося."""
+class PublishView(BaseView):
+    """Сторінка «Додати на сайт»: приховані товари списком, готові вже відмічені."""
 
-    name = "Фото з Vivat"
+    name = "Додати на сайт"
+    icon = "fa-solid fa-store"
+    session_maker = SessionLocal
+
+    @expose("/publish", methods=["GET", "POST"])
+    async def publish(self, request: Request):
+        async with self.session_maker() as session:
+            if request.method == "POST":
+                form = await request.form()
+                ids = [int(i) for i in form.getlist("ids") if str(i).isdecimal()]
+                added = await publish.publish(session, ids)
+                return RedirectResponse(str(request.url.replace(query=f"added={added}")), status_code=303)
+            hidden = await publish.hidden_products(session)
+        added = request.query_params.get("added", "")
+        ctx = {
+            "ready": [h for h in hidden if not h.problems],
+            "not_ready": [h for h in hidden if h.problems],
+            "added": int(added) if added.isdecimal() else None,
+            "job": photos.photo_job,
+        }
+        return await self.templates.TemplateResponse(request, "publish.html", ctx)
+
+
+class VivatPhotosView(BaseView):
+    """Сторінка «Дані з Vivat»: як іде пошук і для яких товарів фото не знайшлося."""
+
+    name = "Дані з Vivat"
     icon = "fa-solid fa-images"
     session_maker = SessionLocal
 
@@ -366,7 +395,7 @@ class VivatPhotosView(BaseView):
                 )
             )
             waiting = await session.scalar(
-                select(func.count(Product.id)).where(no_photos, Product.photo_search_at.is_(None))
+                select(func.count(Product.id)).where(Product.vivat_info_at.is_(None))
             )
         ctx = {"job": photos.photo_job, "not_found": not_found, "waiting": waiting}
         return await self.templates.TemplateResponse(request, "vivat_photos.html", ctx)
@@ -455,6 +484,7 @@ def setup_admin(app) -> Admin:
     for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
         admin.add_view(view)
     admin.add_view(StockImportView)
+    admin.add_view(PublishView)
     admin.add_view(VivatPhotosView)
     admin.add_view(ProductPhotosView)
     return admin

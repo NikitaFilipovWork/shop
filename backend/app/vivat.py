@@ -1,4 +1,7 @@
-"""Каталог постачальника Vivat (cc.vivat.in.ua): знаходимо товар за артикулом і беремо його фото.
+"""Каталог постачальника Vivat (cc.vivat.in.ua): знаходимо товар за артикулом і беремо його
+фото, назву, бренд, групу, характеристики й відео.
+
+Рекламний опис НЕ беремо (чужий текст), ціну — теж: ціни лише наші, з Торгсофту.
 
 Сайт відкритий без входу. Пошук нечіткий (за «DC25-160» показує й інші DC25-...),
 тому беремо лише рядок з точно таким артикулом. На сторінці товару фото 800×800.
@@ -6,6 +9,7 @@
 
 import html
 import re
+from dataclasses import dataclass, field
 
 import httpx2
 
@@ -18,6 +22,21 @@ PER_PAGE = 80
 _ROW = re.compile(r'data-attr-product="(\d+)"')
 _SKU = re.compile(r"<th>\s*Артикул\s*</th>\s*<td>\s*([^<]+?)\s*</td>", re.IGNORECASE)
 _FULL_IMAGE = re.compile(r'href="(/images/800x800/[^"]+\.(?:jpe?g|png|webp))"', re.IGNORECASE)
+# Рядки «назва: значення» — і в шапці товару, і в характеристиках.
+_INFO_ROW = re.compile(r'<div class="col">([^<]*)</div>\s*<div class="col">(.*?)</div>', re.DOTALL)
+_BRAND_LOGO = re.compile(r"/logo_([^/\"]+)\.\w+\"", re.IGNORECASE)
+_VIDEO = re.compile(r'href="https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([\w-]{11})')
+
+
+@dataclass
+class VivatProduct:
+    url: str
+    name: str | None = None
+    brand: str | None = None
+    group: str | None = None
+    specs: list[dict[str, str]] = field(default_factory=list)  # [{"name": "Вага, г", "value": "790"}]
+    video_url: str | None = None
+    images: list[str] = field(default_factory=list)
 
 
 class VivatUnavailable(Exception):
@@ -54,6 +73,31 @@ def parse_images(page: str, base: str) -> list[str]:
     return urls
 
 
+def _text(fragment: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
+
+
+def _rows(fragment: str) -> list[tuple[str, str]]:
+    return [(_text(name).rstrip(":").strip(), value) for name, value in _INFO_ROW.findall(fragment)]
+
+
+def parse_product(page: str, url: str) -> VivatProduct:
+    head, _, rest = page.partition('id="menu_properties"')
+    specs_block = rest.partition('id="menu3"')[0]  # далі — сертифікати
+    info = dict(_rows(head))
+    logo = _BRAND_LOGO.search(info.get("Торгова марка", ""))
+    video = _VIDEO.search(page)
+    return VivatProduct(
+        url=url,
+        name=_text(info.get("Найменування товару", "")) or None,
+        brand=(html.unescape(logo.group(1)).replace("_", " ") if logo else None),
+        group=_text(info.get("Товарна група", "")) or None,
+        specs=[{"name": n, "value": _text(v)} for n, v in _rows(specs_block) if n and _text(v)],
+        video_url=f"https://www.youtube.com/watch?v={video.group(1)}" if video else None,
+        images=parse_images(page, settings.vivat_url),
+    )
+
+
 async def _get(http: httpx2.AsyncClient, url: str, **kw) -> httpx2.Response:
     try:
         response = await http.get(url, **kw)
@@ -64,18 +108,18 @@ async def _get(http: httpx2.AsyncClient, url: str, **kw) -> httpx2.Response:
     return response
 
 
-async def find_images(http: httpx2.AsyncClient, sku: str) -> list[str]:
-    """Адреси фото товару на Vivat; [] — товару з таким артикулом там немає."""
+async def find_product(http: httpx2.AsyncClient, sku: str) -> VivatProduct | None:
+    """Дані товару на Vivat; None — товару з таким артикулом там немає."""
     response = await _get(http, "/filter", params={"search": sku.strip(), "perPage": PER_PAGE})
     if response.status_code != 200:
-        return []
+        return None
     product_url = parse_search(response.text, sku)
     if product_url is None:
-        return []
+        return None
     response = await _get(http, product_url)
     if response.status_code != 200:
-        return []
-    return parse_images(response.text, settings.vivat_url)
+        return None
+    return parse_product(response.text, product_url)
 
 
 async def download(http: httpx2.AsyncClient, url: str) -> bytes | None:

@@ -39,8 +39,8 @@
 {% if photo_search %}
 <div class="col-12">
   <div class="alert alert-info">
-    Шукаємо фото на Vivat для нових товарів — це йде у фоні, сторінку можна закрити.
-    Результат: <a href="{{ url_for('admin:view-vivat_photos') }}">Фото з Vivat</a>.
+    Шукаємо на Vivat фото й дані нових товарів — це йде у фоні, сторінку можна закрити.
+    Результат: <a href="{{ url_for('admin:view-vivat_photos') }}">Дані з Vivat</a>.
   </div>
 </div>
 {% endif %}
@@ -54,6 +54,9 @@
       </h3>
     </div>
     <div class="card-body">
+      {% if report.applied %}
+      <p><a class="btn btn-success" href="{{ url_for('admin:view-publish') }}">Додати товари на сайт →</a></p>
+      {% endif %}
       <ul>
         <li>Оновлено: <b>{{ report.updated }}</b>, без змін: {{ report.unchanged }}</li>
         <li>Нових товарів: <b>{{ report.created_products }}</b> (варіантів: {{ report.created_variants }}) — приховані</li>

@@ -14,6 +14,15 @@ function variantNames(variants: Variant[]) {
   const showSize = sizes.size > 1
   return (v: Variant) => [v.color, showSize ? v.size : null].filter(Boolean).join(' / ') || v.sku || `Варіант ${v.id}`
 }
+/** Фото обраного кольору, далі спільні; чужі кольори — лише якщо інших фото немає. */
+function variantImages(product: ProductDetail, variantId: number) {
+  const own = product.images.filter((i) => i.variant_id === variantId)
+  const images = [...own, ...product.images.filter((i) => i.variant_id === null)]
+  return images.length > 0 ? images : product.images
+}
+/** Вбудовуємо лише YouTube: інше посилання (помилка в адмінці) просто не показуємо. */
+const youtubeId = (url: string | null) =>
+  url?.match(/^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/)?.[1] ?? null
 const fullLabel = (v: Variant) => [v.color, v.size].filter(Boolean).join(' / ')
 
 export function ProductPage() {
@@ -39,9 +48,13 @@ function ProductView({ product }: { product: ProductDetail }) {
   const firstAvailable = product.variants.find((v) => v.in_stock) ?? product.variants[0]
   const [selectedId, setSelectedId] = useState(firstAvailable.id)
   const [added, setAdded] = useState(false)
+  const [photo, setPhoto] = useState(0)
   const variant = product.variants.find((v) => v.id === selectedId) ?? firstAvailable
   const name = variantNames(product.variants)
-  const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
+  const images = variantImages(product, variant.id)
+  const image = images[photo] ?? images[0]
+  const video = youtubeId(product.video_url)
+  const specs = [...product.specs, ...(variant.sku ? [{ name: 'Артикул', value: variant.sku }] : [])]
   const discount = discountPercent(variant.price, variant.old_price)
 
   const buy = () => {
@@ -53,7 +66,7 @@ function ProductView({ product }: { product: ProductDetail }) {
         name: product.name,
         variantLabel: fullLabel(variant),
         price: variant.price,
-        image: image?.url ?? null,
+        image: images[0]?.url ?? null,
         stock: variant.stock,
         qty: 1,
       },
@@ -74,9 +87,27 @@ function ProductView({ product }: { product: ProductDetail }) {
       </nav>
 
       <div className="product">
-        <div className={`product__media tint-${product.category?.slug ?? 'other'}`}>
-          {image ? <img src={image.url} alt={product.name} /> : <ProductGlyph category={product.category?.slug ?? null} size={180} />}
-          {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
+        <div className="gallery">
+          <div className={`product__media ${image ? 'product__media--photo' : `tint-${product.category?.slug ?? 'other'}`}`}>
+            {image ? <img src={image.url} alt={product.name} /> : <ProductGlyph category={product.category?.slug ?? null} size={180} />}
+            {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
+          </div>
+          {images.length > 1 && (
+            <div className="gallery__thumbs">
+              {images.map((i, n) => (
+                <button
+                  key={i.url}
+                  type="button"
+                  className="gallery__thumb"
+                  aria-label={`Фото ${n + 1} з ${images.length}`}
+                  aria-pressed={i === image}
+                  onClick={() => setPhoto(n)}
+                >
+                  <img src={i.url} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="product__info panel">
@@ -97,6 +128,7 @@ function ProductView({ product }: { product: ProductDetail }) {
                       checked={v.id === variant.id}
                       onChange={() => {
                         setSelectedId(v.id)
+                        setPhoto(0)
                         setAdded(false)
                       }}
                     />
@@ -131,6 +163,44 @@ function ProductView({ product }: { product: ProductDetail }) {
           )}
         </div>
       </div>
+
+      {(specs.length > 0 || video) && (
+        <div className={`details${specs.length > 0 && video ? ' details--two' : ''}`}>
+          {specs.length > 0 && (
+            <section className="panel">
+              <h2>Характеристики</h2>
+              <table className="specs">
+                <tbody>
+                  {specs.map((s) => (
+                    <tr key={s.name}>
+                      <th scope="row">{s.name}</th>
+                      <td>{s.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+          {video && (
+            <section className="panel">
+              <h2>Відео</h2>
+              <iframe
+                className="video"
+                src={`https://www.youtube-nocookie.com/embed/${video}`}
+                title={`Відео: ${product.name}`}
+                loading="lazy"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+              <p>
+                <a href={`https://www.youtube.com/watch?v=${video}`} target="_blank" rel="noreferrer">
+                  Дивитися на YouTube
+                </a>
+              </p>
+            </section>
+          )}
+        </div>
+      )}
       <Benefits />
     </div>
   )

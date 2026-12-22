@@ -21,6 +21,7 @@ from app.schemas.catalog import (
     ProductDetail,
     ProductListItem,
     ProductPage,
+    SpecOut,
     VariantOut,
 )
 
@@ -63,7 +64,9 @@ def _apply_category(stmt: Select, category: str | None) -> Select:
 
 
 async def list_categories(session: AsyncSession) -> list[CategoryOut]:
-    rows = await session.scalars(select(Category).order_by(Category.sort_order, Category.name))
+    # Категорії без товарів на сайті не показуємо: групи з Vivat створюються ще для прихованих товарів.
+    visible = Category.products.any(Product.is_published.is_(True))
+    rows = await session.scalars(select(Category).where(visible).order_by(Category.sort_order, Category.name))
     return [CategoryOut(id=c.id, name=c.name, slug=c.slug, parent_id=c.parent_id) for c in rows]
 
 
@@ -187,4 +190,6 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
             for v in p.variants
         ],
         images=[ImageOut(url=i.url, variant_id=i.variant_id) for i in p.images],
+        specs=[SpecOut(**s) for s in p.specs],
+        video_url=p.video_url,
     )

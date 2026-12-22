@@ -428,7 +428,7 @@ async def test_vivat_photos_page_lists_products_without_photos(admin_client, ses
     r = await admin_client.get("/admin/vivat-photos")
 
     assert r.status_code == 200
-    assert "Фото з Vivat" in r.text
+    assert "Дані з Vivat" in r.text
     assert "Брелок" in r.text and "HP25-3001-1" in r.text
     assert f"/admin/product-photos/{searched.id}" in r.text  # додати фото вручну
     assert "Шукати ще раз" in r.text
@@ -451,7 +451,7 @@ async def test_vivat_photos_retry_button(admin_client, session, make_product, fr
     assert r.status_code == 200
     assert fresh_photo_job.report.found == 1
     r = await admin_client.get("/admin/vivat-photos")
-    assert "знайдено фото: <b>1</b>" in r.text
+    assert "знайдено на Vivat: <b>1</b>" in r.text
 
 
 async def test_import_apply_starts_photo_search(admin_client, session, fresh_photo_job, monkeypatch):
@@ -577,3 +577,86 @@ async def test_product_admin_links_to_photos_page(admin_client, make_product):
     assert f"/admin/product-photos/{product.id}" in r.text
     r = await admin_client.get("/admin/product/list")
     assert f"/admin/product-photos/{product.id}" in r.text
+
+
+# ---------- Додати на сайт ----------
+
+
+async def with_photo(session, product):
+    from app.models import ProductImage
+
+    session.add(ProductImage(product_id=product.id, url="/media/x.jpg", sort_order=0))
+    await session.commit()
+    return product
+
+
+async def published(session) -> set[str]:
+    session.expire_all()
+    return set(await session.scalars(select(Product.name).where(Product.is_published.is_(True))))
+
+
+def item(price="100", stock=5):
+    return [{"price": Decimal(price), "stock": stock}]
+
+
+async def test_publish_page_requires_login(admin_client):
+    r = await admin_client.get("/admin/publish")
+    assert r.status_code in (302, 303)
+    r = await admin_client.post("/admin/publish", data={"ids": "1"})
+    assert r.status_code in (302, 303)
+
+
+async def test_publish_page_splits_ready_and_not_ready(admin_client, session, make_product, fresh_photo_job):
+    import re
+
+    ready = await with_photo(session, await make_product("Готовий", slug="a", is_published=False))
+    no_photo = await make_product("Без фото", slug="b", is_published=False)
+    no_stock = await with_photo(session, await make_product("Скінчився", slug="c", variants=item(stock=0), is_published=False))
+    await make_product("Уже на сайті", slug="d")
+    ids = ready.id, no_photo.id, no_stock.id
+    await login(admin_client)
+
+    r = await admin_client.get("/admin/publish")
+
+    boxes = dict(re.findall(r'<input[^>]*name="ids" value="(\d+)"([^>]*)>', r.text))
+    assert {int(i) for i in boxes} == set(ids)
+    assert "checked" in boxes[str(ids[0])]  # готові відмічені одразу — досить одного натискання
+    assert "checked" not in boxes[str(ids[1])] and "checked" not in boxes[str(ids[2])]
+    assert "немає фото" in r.text and "немає в наявності" in r.text
+    assert "Уже на сайті" not in r.text
+
+
+async def test_publish_selected(admin_client, session, make_product, fresh_photo_job):
+    a = await with_photo(session, await make_product("А", slug="a", is_published=False))
+    b = await make_product("Б без фото", slug="b", is_published=False)  # менеджер відмітив сам
+    await with_photo(session, await make_product("В не відмічений", slug="c", is_published=False))
+    free = await make_product("Г без ціни", slug="d", variants=item(price="0"), is_published=False)
+    data = {"ids": [str(a.id), str(b.id), str(free.id), "999999", "сміття"]}
+    await login(admin_client)
+
+    r = await admin_client.post("/admin/publish", data=data, follow_redirects=True)
+
+    assert await published(session) == {"А", "Б без фото"}  # за нуль гривень не продаємо
+    assert "Додано на сайт: <b>2</b>" in r.text
+
+
+async def test_publish_nothing_selected(admin_client, session, make_product, fresh_photo_job):
+    await with_photo(session, await make_product("А", slug="a", is_published=False))
+    await login(admin_client)
+
+    r = await admin_client.post("/admin/publish", data={}, follow_redirects=True)
+
+    assert r.status_code == 200
+    assert await published(session) == set()
+
+
+async def test_import_result_links_to_publish(admin_client, session):
+    await login(admin_client)
+
+    r = await admin_client.post(
+        "/admin/import-stock",
+        data={"action": "apply"},
+        files={"file": ("stan.xlsx", stock_xlsx([["Артикул", "Назва", "Залишок", "Ціна"], ["N-1", "Пенал", 3, 250]]), XLSX)},
+    )
+
+    assert "Додати товари на сайт" in r.text
