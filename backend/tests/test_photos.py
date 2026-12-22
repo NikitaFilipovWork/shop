@@ -142,3 +142,54 @@ async def test_background_job_reports_progress(session, make_product, monkeypatc
     assert job.running is False
     assert job.report.found == 1 and job.report.total == 1
     assert job.finished_at is not None
+
+
+async def test_broken_image_does_not_stop_the_search(session, make_product):
+    """Одне пошкоджене фото на Vivat раніше зупиняло пошук для всіх наступних товарів — і щоразу на тому ж місці."""
+    await make_product("Битий", slug="a", variants=[{"sku": "BAD-1", "price": D("1"), "stock": 1}])
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+    good = fake_vivat({"BAD-1": 1, "DC25-160": 1})
+
+    def handler(request):
+        if "BAD-1_" in request.url.path:
+            return httpx2.Response(200, content=b"\xff\xd8\xff broken")
+        return good.handler(request)
+
+    report = await run(session, httpx2.MockTransport(handler))
+
+    assert report.checked == 2 and report.found == 1
+    assert len((await load(session, "Ланчбокс")).images) == 1
+
+
+async def test_vivat_refusing_search_is_not_not_found(session, make_product):
+    """403 замість пошуку — це «спробувати пізніше», а не «фото немає»."""
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+
+    report = await run(session, httpx2.MockTransport(lambda r: httpx2.Response(403)))
+
+    assert report.unavailable is True
+    assert (await load(session, "Ланчбокс")).photo_search_at is None
+
+
+async def test_interrupted_search_continues_by_itself(session, make_product, monkeypatch):
+    """Магазин перезапустили під час пошуку: решту товарів дошукуємо самі, без нового імпорту."""
+    from app import housekeeping
+    from app.config import settings
+
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+    monkeypatch.setattr(vivat, "transport", fake_vivat({"DC25-160": 1}))
+    job = photos.PhotoJob()
+    monkeypatch.setattr(photos, "photo_job", job)
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+
+    await housekeeping.run_once(factory)
+    assert job.task is None  # пошук вимкнено в налаштуваннях
+
+    monkeypatch.setattr(settings, "vivat_photos", True)
+    await housekeeping.run_once(factory)
+    await job.task
+    assert len((await load(session, "Ланчбокс")).images) == 1
+
+    finished = job.finished_at
+    await housekeeping.run_once(factory)  # шукати більше нічого — звіт останнього пошуку не затираємо
+    assert job.finished_at == finished

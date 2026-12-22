@@ -29,7 +29,7 @@
       </div>
       {% endif %}
 
-      {% if waiting %}<p>Ще не шукали: <b>{{ waiting }}</b> товарів без фото.</p>{% endif %}
+      {% if waiting %}<p>Ще не шукали: <b>{{ waiting }}</b> товарів без фото. Пошук запуститься сам протягом 5 хвилин.</p>{% endif %}
 
       <form method="POST">
         <button class="btn btn-primary" type="submit" name="action" value="retry" {% if job.running %}disabled{% endif %}>

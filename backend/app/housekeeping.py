@@ -1,4 +1,4 @@
-"""Фонові справи сервера кожні 5 хвилин: звірка оплат із банком, скасування неоплаченого, нагадування.
+"""Фонові справи сервера кожні 5 хвилин: звірка оплат із банком, скасування неоплаченого, нагадування, фото.
 
 Порядок важливий: спершу дізнаємося про оплати, і лише потім скасовуємо замовлення.
 """
@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import mail
+from app import mail, photos
 from app.config import settings
 from app.services import alerts, payments
 from app.services.after_payment import announce
@@ -77,12 +77,23 @@ async def _back_in_stock(session_maker) -> int:
     return len(ready)
 
 
+async def _photos(session_maker) -> int:
+    """Пошук фото міг обірватися (перезапуск, Vivat не відповідав) — продовжуємо з товарів, яких ще не шукали."""
+    if not settings.vivat_photos or photos.photo_job.running:
+        return 0
+    async with session_maker() as session:
+        if not await photos.has_new(session):
+            return 0
+    return int(photos.photo_job.start(session_maker))
+
+
 async def run_once(session_maker) -> int:
     """Повертає, скільки замовлень скасовано."""
     await _step("Знайдено оплат без вебхука", reconcile_payments(session_maker))
     cancelled = await _step("Скасовано неоплачених замовлень", _cancel(session_maker))
     await _step("Нагадувань про оплату", _remind(session_maker))
     await _step("Листів «знову в наявності»", _back_in_stock(session_maker))
+    await _step("Запущено пошук фото", _photos(session_maker))
     return cancelled
 
 

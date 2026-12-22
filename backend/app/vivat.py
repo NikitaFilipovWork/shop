@@ -67,8 +67,8 @@ async def _get(http: httpx2.AsyncClient, url: str, **kw) -> httpx2.Response:
 async def find_images(http: httpx2.AsyncClient, sku: str) -> list[str]:
     """Адреси фото товару на Vivat; [] — товару з таким артикулом там немає."""
     response = await _get(http, "/filter", params={"search": sku.strip(), "perPage": PER_PAGE})
-    if response.status_code != 200:
-        return []
+    if response.status_code != 200:  # пошук є завжди: інша відповідь — нас не пустили, а не «товару немає»
+        raise VivatUnavailable(f"HTTP {response.status_code}")
     product_url = parse_search(response.text, sku)
     if product_url is None:
         return []

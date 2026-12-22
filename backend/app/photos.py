@@ -7,6 +7,7 @@
 """
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -18,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from app import media, vivat
 from app.models import Product, ProductImage
 
+log = logging.getLogger(__name__)
 MAX_PER_VARIANT = 5
 # Пауза між товарами, щоб не навантажувати сайт Vivat (у тестах 0).
 REQUEST_DELAY = 0.3
@@ -66,11 +68,15 @@ async def fetch_vivat_photos(
         saved: list[str] = []
         try:
             for variant in with_sku:
-                for url in (await vivat.find_images(http, variant.sku))[:MAX_PER_VARIANT]:
-                    content = await vivat.download(http, url)
-                    if not content or media.image_ext(content) is None:
+                urls = (await vivat.find_images(http, variant.sku))[:MAX_PER_VARIANT]
+                for content in await asyncio.gather(*(vivat.download(http, url) for url in urls)):
+                    if not content:
                         continue
-                    local = media.save_image(product.id, content)
+                    try:
+                        local = await asyncio.to_thread(media.save_image, product.id, content)
+                    except ValueError as e:  # одне пошкоджене фото не зупиняє решту
+                        log.warning("Фото %s пропущено: %s", variant.sku, e)
+                        continue
                     saved.append(local)
                     session.add(
                         ProductImage(
@@ -98,6 +104,12 @@ async def fetch_vivat_photos(
         if delay:
             await asyncio.sleep(delay)
     return report
+
+
+async def has_new(session: AsyncSession) -> bool:
+    """Чи є товари без фото, яких ще не шукали."""
+    query = select(Product.id).where(~Product.images.any(), Product.photo_search_at.is_(None)).limit(1)
+    return await session.scalar(query) is not None
 
 
 class PhotoJob:
