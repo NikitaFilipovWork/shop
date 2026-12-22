@@ -14,7 +14,9 @@ from app.schemas.orders import (
     OrderItemOut,
     OrderOut,
 )
+from app.models import Order, OrderStatus
 from app.services import orders, payments
+from app.services.after_payment import announce
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -43,11 +45,25 @@ async def create_order(
     )
 
 
+async def _ask_bank(session: AsyncSession, order: Order, background: BackgroundTasks) -> Order:
+    """Покупець повернувся з банку, а вебхука ще немає: питаємо банк самі."""
+    last = order.payments[-1] if order.payments else None
+    if order.status != OrderStatus.new or last is None or last.provider != "mono" or not last.provider_invoice_id:
+        return order
+    if last.status not in payments.PENDING_STATUSES or not ratelimit.bank_check.hit(last.reference):
+        return order
+    result = await payments.check_mono(session, last.provider_invoice_id, timeout=5)
+    background.add_task(announce, result)
+    return await orders.get_order_by_token(session, order.token)
+
+
 @router.get("/{token}")
-async def get_order(session: Session, token: str) -> OrderOut:
+async def get_order(session: Session, token: str, background: BackgroundTasks, check: bool = False) -> OrderOut:
     order = await orders.get_order_by_token(session, token)
     if order is None:
         raise HTTPException(status_code=404, detail="Замовлення не знайдено")
+    if check:
+        order = await _ask_bank(session, order, background)
     return OrderOut(
         number=order.number,
         status=order.status,
@@ -88,6 +104,11 @@ async def start_payment(
     except payments.ProviderUnavailable:
         raise HTTPException(
             status_code=502, detail="Платіжний сервіс не відповідає, спробуйте ще раз"
+        ) from None
+    except payments.SoldOut as e:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": "Частини товарів уже немає в наявності", "items": e.items},
         ) from None
     except payments.AlreadyPaid:
         raise HTTPException(status_code=409, detail="Замовлення вже оплачено") from None

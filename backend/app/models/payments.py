@@ -34,6 +34,8 @@ class Payment(TimestampMixin, Base):
     reference: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     # Номер рахунку в платіжній системі (invoiceId у monopay).
     provider_invoice_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    # Сторінка оплати monobank: повторний клік «Оплатити» веде на той самий рахунок, а не створює другий.
+    page_url: Mapped[str | None] = mapped_column(String(500))
     # created — форма відкрита; далі статус від LiqPay: success, sandbox, failure, error, reversed…
     status: Mapped[str] = mapped_column(String(30), default="created")
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))

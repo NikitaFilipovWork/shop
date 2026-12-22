@@ -56,6 +56,20 @@ async def create_invoice(body: dict) -> tuple[str, str]:
         raise MonoError(str(e)) from e
 
 
+async def invoice_status(invoice_id: str, timeout: float = TIMEOUT) -> dict:
+    """Стан рахунку: ті самі поля, що й у вебхуку (потрібно, якщо вебхук загубився)."""
+    try:
+        async with _client() as c:
+            r = await c.get("/api/merchant/invoice/status", params={"invoiceId": invoice_id}, timeout=timeout)
+        r.raise_for_status()
+        data = r.json()
+    except (httpx2.HTTPError, ValueError) as e:
+        raise MonoError(str(e)) from e
+    if not isinstance(data, dict):
+        raise MonoError("Очікувався JSON-об'єкт")
+    return data
+
+
 async def _load_pubkey() -> bytes:
     global _pubkey_cache
     async with _client() as c:

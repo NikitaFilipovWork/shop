@@ -20,6 +20,10 @@ const FAILED = new Set(['failure', 'error', 'expired'])
 /** Після повернення зі сторінки оплати перевіряємо статус кожні 2,5 с, поки не мине 30 с. */
 const POLL_MS = 2500
 const POLL_TRIES = 12
+/** Після стількох перевірок без відповіді просимо сервер самому спитати банк (сповіщення могло загубитися). */
+const ASK_BANK_AFTER = 2
+
+type SoldOut = { label: string; requested: number; available: number }
 
 export function OrderPage() {
   const { token = '' } = useParams()
@@ -32,11 +36,12 @@ export function OrderPage() {
   const [tries, setTries] = useState(0)
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState('')
+  const [soldOut, setSoldOut] = useState<SoldOut[]>([])
   useTitle(order ? `Замовлення №${order.number}` : 'Замовлення')
 
   const load = useCallback(
-    (signal?: AbortSignal) =>
-      getJson<OrderView>(`/api/orders/${encodeURIComponent(token)}`, signal)
+    (signal?: AbortSignal, askBank = false) =>
+      getJson<OrderView>(`/api/orders/${encodeURIComponent(token)}${askBank ? '?check=1' : ''}`, signal)
         .then((o) => {
           setOrder(o)
           setLoadFailed(false)
@@ -66,13 +71,14 @@ export function OrderPage() {
     tries < POLL_TRIES
   useEffect(() => {
     if (!waiting) return
-    const t = setTimeout(() => load().finally(() => setTries((n) => n + 1)), POLL_MS)
+    const t = setTimeout(() => load(undefined, tries >= ASK_BANK_AFTER).finally(() => setTries((n) => n + 1)), POLL_MS)
     return () => clearTimeout(t)
   }, [waiting, tries, load])
 
   const pay = async () => {
     setPaying(true)
     setPayError('')
+    setSoldOut([])
     try {
       await payOrder(token)
     } catch (e) {
@@ -81,7 +87,11 @@ export function OrderPage() {
         setPayError(`Онлайн-оплата тимчасово недоступна. Зателефонуйте нам: ${SHOP.phone}`)
       else if (e instanceof ApiError && e.status === 502)
         setPayError('Платіжний сервіс не відповідає. Спробуйте ще раз за хвилину.')
-      else if (e instanceof ApiError && e.status === 409) load()
+      else if (e instanceof ApiError && e.status === 409) {
+        const items = (e.body as { detail?: { items?: SoldOut[] } } | null)?.detail?.items
+        if (items?.length) setSoldOut(items)
+        else load() // уже оплачено або скасовано — покажемо справжній статус
+      }
       else setPayError('Не вдалося перейти до оплати. Спробуйте ще раз.')
     }
   }
@@ -158,6 +168,19 @@ export function OrderPage() {
               {failed ? 'Спробувати ще раз' : `Оплатити ${formatPrice(order.total)} карткою`}
             </button>
             <p className="muted">Безпечна оплата через {PAYMENT.name} ({PAYMENT.bank}): Visa, Mastercard, Apple Pay, Google Pay.</p>
+          </div>
+        )}
+        {soldOut.length > 0 && (
+          <div className="alert" role="alert">
+            <p>Поки замовлення чекало на оплату, частину товарів розкупили. Гроші не списано.</p>
+            <ul>
+              {soldOut.map((i) => (
+                <li key={i.label}>
+                  {i.available > 0 ? `${i.label}: залишилось ${i.available} шт, у замовленні ${i.requested}` : `${i.label}: немає в наявності`}
+                </li>
+              ))}
+            </ul>
+            <p>Оформіть нове замовлення з тим, що є, або зателефонуйте нам: {SHOP.phone}.</p>
           </div>
         )}
         {payError && (

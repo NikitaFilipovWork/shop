@@ -14,8 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
-from app.models import Order, OrderItem, OrderStatus, Product, Variant
+from app.models import Order, OrderItem, OrderStatus, Payment, Product, Variant
 from app.schemas.orders import OrderIn, StockProblem
+from app.services.payments import INVOICE_LIFETIME, PENDING_STATUSES
 
 
 class NotEnoughStock(Exception):
@@ -104,7 +105,13 @@ async def cancel_stale_orders(session: AsyncSession) -> int:
     stale = list(
         await session.scalars(
             select(Order).where(
-                Order.status == OrderStatus.new, Order.paid_at.is_(None), Order.created_at < border
+                Order.status == OrderStatus.new,
+                Order.paid_at.is_(None),
+                Order.created_at < border,
+                # Відкритий рахунок: покупець, можливо, саме зараз платить.
+                ~Order.payments.any(
+                    Payment.status.in_(PENDING_STATUSES) & (Payment.created_at > datetime.now(UTC) - 2 * INVOICE_LIFETIME)
+                ),
             )
             # Якщо саме зараз обробляється оплата цього замовлення — не чіпаємо (наступного разу).
             .with_for_update(skip_locked=True)

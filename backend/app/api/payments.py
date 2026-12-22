@@ -11,24 +11,13 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import mail, notifications, telegram
 from app.db import get_session
 from app.services import payments
+from app.services.after_payment import announce
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
-
-
-def _notify(background: BackgroundTasks, result: payments.CallbackResult) -> None:
-    # Сповіщення — після відповіді платіжному сервісу, щоб повільний Telegram її не затримував.
-    if result.newly_paid:
-        background.add_task(telegram.notify, notifications.order_paid(result.order, result.shortages))
-        background.add_task(mail.order_paid, result.order)
-    elif result.problem:
-        background.add_task(
-            telegram.notify, notifications.payment_problem(result.order, result.payment)
-        )
 
 
 @router.post("/liqpay/callback")
@@ -43,7 +32,8 @@ async def liqpay_callback(
         result = await payments.handle_callback(session, data, signature)
     except payments.BadSignature:
         raise HTTPException(status_code=400, detail="Невірний підпис") from None
-    _notify(background, result)
+    # Після відповіді платіжному сервісу, щоб повільний Telegram її не затримував.
+    background.add_task(announce, result)
     return {"ok": True}
 
 
@@ -62,5 +52,6 @@ async def mono_webhook(
         raise HTTPException(status_code=400, detail="Невірний підпис") from None
     except ValueError:
         raise HTTPException(status_code=400, detail="Невірне тіло запиту") from None
-    _notify(background, result)
+    # Після відповіді платіжному сервісу, щоб повільний Telegram її не затримував.
+    background.add_task(announce, result)
     return {"ok": True}

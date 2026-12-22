@@ -44,6 +44,7 @@ class FakeMono:
         self.key = new_key()
         self.requests: list[httpx2.Request] = []
         self.invoices = 0
+        self.statuses: dict[str, dict] = {}  # відповіді /invoice/status
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
@@ -57,7 +58,13 @@ class FakeMono:
             return httpx2.Response(
                 200, json={"invoiceId": inv, "pageUrl": f"https://pay.mbnk.biz/{inv}"}
             )
+        if request.url.path == "/api/merchant/invoice/status":
+            body = self.statuses.get(request.url.params["invoiceId"])
+            return httpx2.Response(200, json=body) if body else httpx2.Response(500)
         return httpx2.Response(404)
+
+    def status_checks(self) -> int:
+        return sum(r.url.path.endswith("/invoice/status") for r in self.requests)
 
     def created(self) -> list[dict]:
         return [

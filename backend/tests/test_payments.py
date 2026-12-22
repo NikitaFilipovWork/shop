@@ -246,10 +246,10 @@ async def test_callback_for_unknown_payment_is_ignored(client):
 
 async def test_stock_never_goes_negative(client, session, order):
     # Поки покупець платив, жовтий пенал продали в магазині.
+    pay = await start_payment(client, order)
     yellow = (await session.scalars(select(Variant).order_by(Variant.id))).all()[1]
     yellow.stock = 0
     await session.commit()
-    pay = await start_payment(client, order)
 
     await client.post(
         "/api/payments/liqpay/callback", data=callback_body(paid_params(liqpay.decode(pay["data"])["order_id"]))

@@ -158,4 +158,36 @@ describe('оплата замовлення', () => {
     expect(screen.queryByText('Замовлення не знайдено')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Замовлення №10001 оплачено' })).toBeInTheDocument()
   })
+
+  it('товар розкупили, поки покупець збирався платити: гроші не беремо й пояснюємо', async () => {
+    installFakeApi((url) =>
+      url.pathname.endsWith('/payment')
+        ? { status: 409, body: { detail: { message: 'x', items: [{ label: 'Рюкзак Kite (Синій)', requested: 2, available: 1 }] } } }
+        : undefined,
+    )
+    renderApp(ORDER)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Оплатити/ }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Рюкзак Kite (Синій): залишилось 1 шт, у замовленні 2')
+    expect(alert).toHaveTextContent('Гроші не списано')
+    expect(visited).toHaveLength(0)
+  })
+
+  it('довго немає підтвердження: просимо сервер перевірити в банку', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const api = installFakeApi((url, req) =>
+      url.pathname === '/api/orders/secret-token-123456789' && req.method === 'GET'
+        ? { body: url.searchParams.get('check') ? order({ status: 'paid', payment_status: 'success' }) : order({ payment_status: 'created' }) }
+        : undefined,
+    )
+    renderApp(`${ORDER}?payment=1`)
+    expect(await screen.findByText(/Перевіряємо оплату/)).toBeInTheDocument()
+
+    for (let i = 0; i < 4; i++) await act(() => vi.advanceTimersByTimeAsync(3000))
+
+    expect(await screen.findByRole('heading', { name: 'Замовлення №10001 оплачено' })).toBeInTheDocument()
+    expect(api.orderGets()[0].searchParams.get('check')).toBeNull()
+  })
 })
