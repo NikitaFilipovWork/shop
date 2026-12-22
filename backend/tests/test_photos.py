@@ -43,7 +43,7 @@ def fake_vivat(known: dict[str, int], calls: list[str] | None = None, *, down: b
             links = "".join(f'<a href="/images/800x800/image/LKImages/{sku}_{n:02}.jpg">' for n in range(1, known[sku] + 1))
             return httpx2.Response(200, text=info + links)
         if path.endswith(".jpg"):
-            return httpx2.Response(200, content=image_bytes(color=(len(path) % 255, 10, 10)))
+            return httpx2.Response(200, content=image_bytes(color=(sum(path.encode()) * 37 % 255, 10, 10)))
         return httpx2.Response(404)
 
     return httpx2.MockTransport(handler)
@@ -258,3 +258,53 @@ async def test_interrupted_search_continues_by_itself(session, make_product, mon
     finished = job.finished_at
     await housekeeping.run_once(factory)  # шукати більше нічого — звіт останнього пошуку не затираємо
     assert job.finished_at == finished
+
+
+async def test_same_photo_twice_is_saved_once(session, make_product):
+    """На Vivat перше фото часто лежить двічі під різними іменами."""
+    await make_product("Ланчбокс", slug="l", variants=[{"sku": "DC25-160", "price": D("185"), "stock": 1}])
+    good = fake_vivat({"DC25-160": 3})
+
+    def handler(request):
+        if request.url.path.endswith(".jpg"):  # усі три фото — однакові
+            return httpx2.Response(200, content=image_bytes())
+        return good.handler(request)
+
+    assert (await run(session, httpx2.MockTransport(handler))).images == 1
+
+
+def test_vivat_placeholder_is_not_a_photo():
+    page = '<a href="/images/800x800/image/LKImages/clip_800_800.png"><a href="/images/800x800/image/a.jpg">'
+    assert vivat.parse_images(page, "https://v") == ["https://v/images/800x800/image/a.jpg"]
+
+
+def test_vivat_service_marks_are_dropped():
+    """Зірочка в назві й «Статус: Хіт продаж» — позначки Vivat для своїх, покупцю вони не потрібні."""
+    page = (
+        '<div class="col">Найменування товару:</div><div class="col">*Сумка 1007-4</div>'
+        '<div id="menu_properties"><div class="col">Статус</div><div class="col">Хіт продаж</div>'
+        '<div class="col">Вага, г</div><div class="col">170</div>'
+    )
+    product = vivat.parse_product(page, "u")
+    assert product.name == "Сумка 1007-4"
+    assert product.specs == [{"name": "Вага, г", "value": "170"}]
+
+
+async def test_saved_duplicates_and_marks_are_cleaned(session, make_product, media_dir):
+    """Те, що вже завантажили раніше: прибираємо повтори фото, зірочку й «Статус»."""
+    from app import media
+
+    p = await make_product("*Сумка", slug="s", vivat_url="https://v/1", specs=[{"name": "Статус", "value": "Новинка"}, {"name": "Вага", "value": "1"}])
+    own = await make_product("*Власна назва", slug="o")
+    urls = [media.save_image(p.id, image_bytes()), media.save_image(p.id, image_bytes()), media.save_image(p.id, image_bytes(color=(1, 2, 3)))]
+    session.add_all(ProductImage(product_id=p.id, url=u, sort_order=i) for i, u in enumerate(urls))
+    await session.commit()
+
+    assert await photos.clean_saved(session) == 1
+    assert await photos.clean_saved(session) == 0
+
+    fixed = await load(session, "Сумка")
+    assert [i.url for i in fixed.images] == [urls[0], urls[2]]
+    assert fixed.specs == [{"name": "Вага", "value": "1"}]
+    assert not media._path(urls[1]).exists()
+    assert (await load(session, "*Власна назва")).id == own.id

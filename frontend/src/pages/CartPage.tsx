@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useCart } from '../cart/CartContext'
 import { useCartSync } from '../cart/useCartSync'
 import { ProductGlyph } from '../components/icons'
+import { QtyInput } from '../components/QtyInput'
 import { Popular } from '../components/Popular'
 import { RecentlyViewed } from '../components/RecentlyViewed'
 import { formatPrice } from '../lib/format'
@@ -59,34 +60,11 @@ export function CartPage() {
                   {!available && <span className="stock stock--none">Немає в наявності</span>}
                 </div>
                 {available ? (
-                  <div className="qty">
-                    <button
-                      type="button"
-                      aria-label="Менше"
-                      disabled={i.qty <= 1}
-                      onClick={() => dispatch({ type: 'setQty', variantId: i.variantId, qty: i.qty - 1 })}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      aria-label="Кількість"
-                      min={1}
-                      max={i.stock}
-                      value={i.qty}
-                      onChange={(e) =>
-                        dispatch({ type: 'setQty', variantId: i.variantId, qty: Number(e.target.value) || 1 })
-                      }
-                    />
-                    <button
-                      type="button"
-                      aria-label="Більше"
-                      disabled={i.qty >= i.stock}
-                      onClick={() => dispatch({ type: 'setQty', variantId: i.variantId, qty: i.qty + 1 })}
-                    >
-                      +
-                    </button>
-                  </div>
+                  <QtyInput
+                    value={i.qty}
+                    max={i.stock}
+                    onChange={(qty) => dispatch({ type: 'setQty', variantId: i.variantId, qty })}
+                  />
                 ) : (
                   <span />
                 )}

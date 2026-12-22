@@ -3,6 +3,8 @@ import { useApi, useCategories, type ProductPage } from '../api'
 import { ProductGrid } from '../components/ProductCard'
 import { RecentlyViewed } from '../components/RecentlyViewed'
 import { Benefits } from '../components/Benefits'
+import { LoadError } from '../components/LoadError'
+import { topCategories } from '../lib/categories'
 import { SHOP } from '../config'
 import { useTitle } from '../lib/useTitle'
 
@@ -12,7 +14,7 @@ export function HomePage() {
   // Поки менеджер не відмітив «На головній», показуємо те, що є в наявності (найпопулярніше).
   const noFeatured = featured.data !== null && featured.data.items.length === 0
   const fallback = useApi<ProductPage>(noFeatured ? '/api/products?in_stock=true&page_size=8' : null)
-  const { data, loading } = noFeatured ? fallback : featured
+  const { data, loading, error, reload } = noFeatured ? fallback : featured
   const { data: categories } = useCategories()
 
   return (
@@ -21,7 +23,7 @@ export function HomePage() {
         <nav className="panel" aria-label="Каталог">
           <h2 className="panel__title">Каталог</h2>
           <ul className="cat-list">
-            {(categories ?? []).map((c) => (
+            {topCategories(categories ?? []).map((c) => (
               <li key={c.id}>
                 <Link to={`/catalog/${c.slug}`}>{c.name}</Link>
               </li>
@@ -49,7 +51,9 @@ export function HomePage() {
               Усі товари →
             </Link>
           </div>
-          {loading && !data ? <p className="muted">Завантаження…</p> : <ProductGrid items={data?.items ?? []} />}
+          {error ? (
+            <LoadError onRetry={reload} />
+          ) : loading && !data ? <p className="muted">Завантаження…</p> : <ProductGrid items={data?.items ?? []} />}
         </section>
 
         <RecentlyViewed />

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { ProductListItem } from '../api'
 import { useCart } from '../cart/CartContext'
 import { discountPercent } from '../lib/format'
+import { FavoriteButton } from './FavoriteButton'
 import { CartIcon, CheckIcon, ProductGlyph } from './icons'
 import { Price } from './Price'
 import { StockLabel } from './StockLabel'
@@ -60,6 +61,7 @@ export function ProductCard({ p }: { p: ProductListItem }) {
         {p.image ? <img src={p.image} alt="" loading="lazy" /> : <ProductGlyph category={p.category_slug} />}
         {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
       </Link>
+      <FavoriteButton id={p.id} name={p.name} className="fav--card" />
       <div className="card__body">
         <Price price={p.price} oldPrice={p.old_price} from={p.price_from} />
         <Link to={url} className="card__name">

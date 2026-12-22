@@ -28,7 +28,7 @@ api = APIRouter(prefix="/api/seo", include_in_schema=False)
 root = APIRouter(include_in_schema=False)
 
 # Сторінки, яким не місце в пошуку: кошик, оформлення, особисті замовлення.
-PRIVATE = ("/cart", "/checkout", "/order/", "/orders")
+PRIVATE = ("/cart", "/checkout", "/order/", "/orders", "/favorites")
 # Інформаційні сторінки (див. frontend/src/pages/InfoPages.tsx): свій заголовок і опис у пошуку.
 INFO = {
     "/delivery": ("Доставка і оплата", "Доставка Новою Поштою по Україні, самовивіз, оплата карткою онлайн."),

@@ -25,6 +25,18 @@ export const CartIcon = ({ size = 22 }: P) => (
   </svg>
 )
 
+export const MenuIcon = ({ size = 22 }: P) => (
+  <svg {...base(size)} viewBox="0 0 24 24" strokeWidth={2.2}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+  </svg>
+)
+
+export const HeartIcon = ({ size = 22, filled = false }: P & { filled?: boolean }) => (
+  <svg {...base(size)} viewBox="0 0 24 24" strokeWidth={2} fill={filled ? 'currentColor' : 'none'}>
+    <path d="M12 20s-7.5-4.6-9.2-9.1C1.5 7.300 3.700 4.500 6.800 4.500c2.200 0 4 1.200 5.200 3 1.200-1.800 3-3 5.200-3 3.100 0 5.300 2.800 4 6.400C19.500 15.400 12 20 12 20z" />
+  </svg>
+)
+
 export const CheckIcon = ({ size = 22 }: P) => (
   <svg {...base(size)} viewBox="0 0 24 24" strokeWidth={2.4}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

@@ -1,5 +1,5 @@
 /** Звернення до бекенду (FastAPI). Типи повторюють схеми з backend/app/schemas/catalog.py. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export type Category = { id: number; name: string; slug: string; parent_id: number | null }
 export type Color = { name: string; hex: string | null }
@@ -116,9 +116,11 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
 
 type State<T> = { data: T | null; error: ApiError | Error | null; loading: boolean }
 
-/** Завантажити дані з API; при зміні адреси запит повторюється, старий скасовується. */
-export function useApi<T>(path: string | null): State<T> {
+/** Завантажити дані з API; при зміні адреси запит повторюється, старий скасовується. reload — спробувати ще раз. */
+export function useApi<T>(path: string | null): State<T> & { reload: () => void } {
   const [state, setState] = useState<State<T>>({ data: null, error: null, loading: path !== null })
+  const [attempt, setAttempt] = useState(0)
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
 
   useEffect(() => {
     if (path === null) return
@@ -130,9 +132,9 @@ export function useApi<T>(path: string | null): State<T> {
         if (error.name !== 'AbortError') setState({ data: null, error, loading: false })
       })
     return () => ctrl.abort()
-  }, [path])
+  }, [path, attempt])
 
-  return state
+  return { ...state, reload }
 }
 
 export const useCategories = () => useApi<Category[]>('/api/categories')

@@ -43,7 +43,7 @@ async def products(
     brand: Annotated[list[str], Query()] = [],  # noqa: B006
     in_stock: bool = False,
     featured: bool = False,
-    ids: Annotated[str | None, Query(max_length=300, description="«Ви переглядали»: 12,5,40")] = None,
+    ids: Annotated[str | None, Query(max_length=600, description="«Обране» й «Ви переглядали»: 12,5,40")] = None,
     sort: SortOption = "popular",
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=60)] = 24,
@@ -58,15 +58,17 @@ async def products(
         in_stock=in_stock,
         featured=featured,
         # Якщо ids передали, але жодного правильного — порожній список, а не весь каталог.
-        ids=[int(i) for i in (ids or "").split(",") if i.strip().isdecimal() and int(i) <= MAX_ID][:24] or ([0] if ids is not None else []),
+        ids=[int(i) for i in (ids or "").split(",") if i.strip().isdecimal() and int(i) <= MAX_ID][:60] or ([0] if ids is not None else []),
     )
     return await catalog.list_products(session, filters, sort, page, page_size)
 
 
 # Объявлен до /products/{slug}, иначе «filters» примется за slug товара.
 @router.get("/products/filters")
-async def product_filters(session: Session, category: str | None = None) -> Facets:
-    return await catalog.product_facets(session, category)
+async def product_filters(
+    session: Session, category: str | None = None, q: Annotated[str | None, Query(max_length=100)] = None
+) -> Facets:
+    return await catalog.product_facets(session, category, q)
 
 
 @router.get("/products/{slug}")
@@ -80,6 +82,14 @@ async def product_detail(session: Session, slug: str) -> ProductDetail:
 @router.get("/products/{slug}/related")
 async def related(session: Session, slug: str) -> list[ProductListItem]:
     items = await catalog.related_products(session, slug)
+    if items is None:
+        raise HTTPException(status_code=404, detail="Товар не знайдено")
+    return items
+
+
+@router.get("/products/{slug}/together")
+async def together(session: Session, slug: str) -> list[ProductListItem]:
+    items = await catalog.bought_together(session, slug)
     if items is None:
         raise HTTPException(status_code=404, detail="Товар не знайдено")
     return items
