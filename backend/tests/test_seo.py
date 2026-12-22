@@ -190,3 +190,21 @@ async def test_google_merchant_feed(client, session, make_category, make_product
     assert black.findtext(f"{g}price") == "2399.00 UAH"
     assert black.find(f"{g}sale_price") is None
     assert black.find(f"{g}gtin") is None  # «123» — не справжній штрихкод
+
+
+async def seo_head(client, path):
+    return (await client.get("/api/seo/head", params={"path": path})).text
+
+
+async def test_info_pages_have_own_titles(client):
+    titles = set()
+    for path in ("/delivery", "/returns", "/contacts", "/offer", "/privacy"):
+        text = await seo_head(client, path)
+        assert f'<link rel="canonical" href="https://shop.example.ua{path}">' in text, path
+        assert "noindex" not in text
+        titles.add(text.split("</title>")[0])
+    assert len(titles) == 5
+
+
+async def test_unknown_page_is_not_indexed(client):
+    assert "noindex" in await seo_head(client, "/nema-takoi-storinky")

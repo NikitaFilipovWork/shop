@@ -29,6 +29,14 @@ root = APIRouter(include_in_schema=False)
 
 # Сторінки, яким не місце в пошуку: кошик, оформлення, особисті замовлення.
 PRIVATE = ("/cart", "/checkout", "/order/", "/orders")
+# Інформаційні сторінки (див. frontend/src/pages/InfoPages.tsx): свій заголовок і опис у пошуку.
+INFO = {
+    "/delivery": ("Доставка і оплата", "Доставка Новою Поштою по Україні, самовивіз, оплата карткою онлайн."),
+    "/returns": ("Обмін і повернення", "Як обміняти або повернути товар."),
+    "/contacts": ("Контакти", "Телефон, адреса й години роботи магазину."),
+    "/offer": ("Публічна оферта", "Умови продажу товарів в інтернет-магазині."),
+    "/privacy": ("Політика конфіденційності", "Які дані покупця ми зберігаємо й навіщо."),
+}
 DESCRIPTION = "Рюкзаки, сумки, пенали, пляшки для води й термоси з доставкою Новою Поштою по всій Україні."
 
 
@@ -165,12 +173,14 @@ async def head(
         return _default(noindex=bool(parts.query), canonical=_abs("/catalog"))
     if route == "/":
         return _default(canonical=_abs("/"))
-    return _default()
+    if info := INFO.get(route.rstrip("/")):
+        return _render(f"{info[0]} | {settings.shop_name}", info[1], canonical=_abs(route.rstrip("/")))
+    return _render(f"Сторінку не знайдено | {settings.shop_name}", DESCRIPTION, noindex=True)
 
 
 @root.get("/sitemap.xml")
 async def sitemap(session: Session) -> Response:
-    paths = ["/", "/catalog", "/delivery", "/returns", "/contacts"]
+    paths = ["/", "/catalog", *INFO]
     paths += [f"/catalog/{slug}" for slug in [c.slug for c in await visible_categories(session)]]
     paths += [
         f"/product/{slug}"

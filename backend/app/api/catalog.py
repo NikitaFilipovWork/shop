@@ -9,7 +9,9 @@ from app import ratelimit
 from app.config import settings
 from app.db import get_session
 from app.schemas.catalog import (
+    MAX_ID,
     CategoryOut,
+    DbId,
     Facets,
     ProductDetail,
     ProductListItem,
@@ -35,15 +37,15 @@ async def products(
     session: Session,
     category: str | None = None,
     q: Annotated[str | None, Query(max_length=100, description="Пошук за назвою")] = None,
-    min_price: Annotated[Decimal | None, Query(ge=0)] = None,
-    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    min_price: Annotated[Decimal | None, Query(ge=0, le=10_000_000)] = None,
+    max_price: Annotated[Decimal | None, Query(ge=0, le=10_000_000)] = None,
     color: Annotated[list[str], Query(description="Можна кілька: ?color=Синій&color=Рожевий")] = [],  # noqa: B006
     brand: Annotated[list[str], Query()] = [],  # noqa: B006
     in_stock: bool = False,
     featured: bool = False,
     ids: Annotated[str | None, Query(max_length=300, description="«Ви переглядали»: 12,5,40")] = None,
     sort: SortOption = "popular",
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=60)] = 24,
 ) -> ProductPage:
     filters = ProductFilters(
@@ -56,7 +58,7 @@ async def products(
         in_stock=in_stock,
         featured=featured,
         # Якщо ids передали, але жодного правильного — порожній список, а не весь каталог.
-        ids=[int(i) for i in (ids or "").split(",") if i.strip().isdigit()][:24] or ([0] if ids is not None else []),
+        ids=[int(i) for i in (ids or "").split(",") if i.strip().isdecimal() and int(i) <= MAX_ID][:24] or ([0] if ids is not None else []),
     )
     return await catalog.list_products(session, filters, sort, page, page_size)
 
@@ -85,7 +87,7 @@ async def related(session: Session, slug: str) -> list[ProductListItem]:
 
 @router.get("/variants")
 async def variants(
-    session: Session, ids: Annotated[list[int], Query(max_length=100, description="?ids=1&ids=2")] = []  # noqa: B006
+    session: Session, ids: Annotated[list[DbId], Query(max_length=100, description="?ids=1&ids=2")] = []  # noqa: B006
 ) -> list[VariantBrief]:
     """Актуальні ціни й залишки для кошика."""
     return await catalog.variants_brief(session, ids)
@@ -96,7 +98,7 @@ class NotifyIn(BaseModel):
 
 
 @router.post("/variants/{variant_id}/notify", status_code=204)
-async def notify_when_available(session: Session, variant_id: int, data: NotifyIn, request: Request) -> None:
+async def notify_when_available(session: Session, variant_id: DbId, data: NotifyIn, request: Request) -> None:
     """«Повідомити, коли з'явиться»: один лист, коли варіант знову буде в наявності."""
     if not settings.smtp_host:
         raise HTTPException(status_code=503, detail="Сповіщення тимчасово недоступні")

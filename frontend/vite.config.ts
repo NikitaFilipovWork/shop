@@ -11,6 +11,8 @@ export default defineConfig({
       '/media': process.env.API_URL ?? 'http://127.0.0.1:8000',  // фото товарів
     },
   },
+  // Шрифти — завжди окремими файлами: вбудовані в CSS (data:) блокує політика безпеки сайту (nginx.conf).
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

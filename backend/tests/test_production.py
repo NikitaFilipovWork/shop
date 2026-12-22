@@ -87,3 +87,13 @@ async def test_admin_login_with_cyrillic_does_not_crash(admin_client, monkeypatc
     monkeypatch.setattr(settings, "admin_password", "Дуже-Довгий-Пароль-1")
     r = await login(admin_client, password="Дуже-Довгий-Пароль-1")
     assert r.status_code == 302
+
+
+def test_site_does_not_depend_on_foreign_servers():
+    """Шрифти лежать у нас: сайт не чекає на чужі сервери, а політика безпеки їх і не дозволяє."""
+    from pathlib import Path
+
+    frontend = Path(__file__).parents[2] / "frontend"
+    for name in ("index.html", "nginx.conf"):
+        text = (frontend / name).read_text()
+        assert "googleapis" not in text and "gstatic" not in text, name

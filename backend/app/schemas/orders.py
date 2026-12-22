@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas.catalog import Money
+from app.schemas.catalog import DbId, Money
 
 
 def normalize_ua_phone(value: str) -> str:
@@ -54,7 +54,7 @@ class DeliveryIn(BaseModel):
 
 
 class OrderItemIn(BaseModel):
-    variant_id: int
+    variant_id: DbId
     qty: int = Field(ge=1, le=99)
 
 

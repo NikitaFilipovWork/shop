@@ -3,10 +3,15 @@
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, PlainSerializer
+from pydantic import BaseModel, Field, PlainSerializer
 
 # Деньги храним как Decimal (без ошибок округления), а в JSON отдаём числом.
 Money = Annotated[Decimal, PlainSerializer(float, return_type=float)]
+
+
+# Номер запису в базі (тип integer у PostgreSQL): більші числа — помилка запиту.
+MAX_ID = 2**31 - 1
+DbId = Annotated[int, Field(ge=1, le=MAX_ID)]
 
 
 class CategoryOut(BaseModel):
