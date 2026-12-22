@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, getJson, type OrderView } from '../api'
-import { PAYMENT, SHOP } from '../config'
+import { PAYMENT, filled, SHOP } from '../config'
 import { useRepeatOrder } from '../cart/useRepeatOrder'
 import { formatPrice } from '../lib/format'
 import { isCod, isReadyForPickup, statusText, statusTitle } from '../lib/orderStatus'
@@ -273,12 +273,12 @@ function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
           <>
             {!sent && <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>}
             <li>
-              Заберіть його за адресою: {SHOP.pickupAddress}, {SHOP.hours}. Назвіть номер замовлення №{order.number}.{cod && ' Оплатите в магазині.'}
+              Заберіть його за адресою: {filled(', ', SHOP.pickupAddress, SHOP.hours)}. Назвіть номер замовлення №{order.number}.{cod && ' Оплатите в магазині.'}
             </li>
           </>
         ) : (
           <>
-            {!sent && <li>Ми відправимо замовлення Новою Поштою{cod ? ' після підтвердження' : ` ${SHOP.shipping}`}.</li>}
+            {!sent && <li>Ми відправимо замовлення Новою Поштою{cod ? ' після підтвердження' : SHOP.shipping && ` ${SHOP.shipping}`}.</li>}
             {!order.ttn && <li>Нова Пошта надішле SMS з номером накладної — за ним можна відстежувати посилку.</li>}
             <li>
               Отримайте посилку у відділенні чи поштоматі з паспортом або кодом з застосунку.

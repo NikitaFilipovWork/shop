@@ -127,7 +127,7 @@ async def test_new_order_notification(client, sent, product):
     assert "Нова Пошта: Київ, Відділення №1" in text
     assert "Подзвоніть після 18:00" in text
     assert "очікує оплати" in text
-    assert "https://api.shop.example/admin/order/details/" in text
+    assert "https://api.shop.example/admin/orders/" in text
 
 
 async def test_pickup_order_notification(client, sent, product):

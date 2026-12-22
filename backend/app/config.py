@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     # Для пошуку міст і відділень можна залишити порожнім.
     np_api_key: str = ""
 
-    # Яким сервісом приймати оплату: "mono" (monobank, основний) або "liqpay" (запасний).
-    payment_provider: str = "mono"
+    # Яким сервісом приймати оплату: "liqpay" (основний) або "mono" (monobank, запасний).
+    payment_provider: str = "liqpay"
     # monobank: токен з https://web.monobank.ua (або тестовий з https://api.monobank.ua/).
     # Поки токен порожній, оплата через monobank вимкнена.
     mono_token: str = ""

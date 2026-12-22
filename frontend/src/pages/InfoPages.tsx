@@ -2,11 +2,10 @@
  *  Банк при підключенні інтернет-еквайрингу перевіряє, що вони є на сайті.
  *
  *  ЧЕРНЕТКА. Тексти оферти, політики й повернення — загальний шаблон для інтернет-магазину
- *  в Україні. Перед запуском перевірте їх з юристом або бухгалтером і заповніть дані
- *  в квадратних дужках (src/config.ts). */
+ *  в Україні. Перед запуском перевірте їх з юристом або бухгалтером і заповніть порожні дані в src/config.ts. */
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PAYMENT, SHOP } from '../config'
+import { filled, PAYMENT, SHOP } from '../config'
 import { usePaymentMethods } from '../lib/usePaymentMethods'
 import { useTitle } from '../lib/useTitle'
 
@@ -20,6 +19,14 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** Без реквізитів продавця оферта й політика не мають сили — кажемо про це прямо. */
+function DraftNote() {
+  if (SHOP.legalName && SHOP.taxId && SHOP.legalAddress) return null
+  return <p className="muted">Чернетка: реквізити продавця з'являться тут до початку продажів.</p>
+}
+
+const writeTo = SHOP.email && `напишіть на ${SHOP.email}`
+
 export function DeliveryPage() {
   const methods = usePaymentMethods()
   return (
@@ -27,11 +34,11 @@ export function DeliveryPage() {
       <h2>Доставка</h2>
       <ul>
         <li>
-          <b>Нова Пошта</b> — у відділення або поштомат по всій Україні. Відправляємо [в день оплати, якщо замовлення
-          оплачено до 15:00 у робочий день]. Вартість — за тарифами Нової Пошти, сплачується при отриманні.
+          <b>Нова Пошта</b> — у відділення або поштомат по всій Україні. {SHOP.shipping && `Відправляємо ${SHOP.shipping}. `}
+          Вартість — за тарифами Нової Пошти, сплачується при отриманні.
         </li>
         <li>
-          <b>Самовивіз</b> — безкоштовно: {SHOP.pickupAddress}, {SHOP.hours}. Зачекайте повідомлення, що замовлення
+          <b>Самовивіз</b> — безкоштовно: {filled(', ', SHOP.pickupAddress, SHOP.hours)}. Зачекайте повідомлення, що замовлення
           зібране.
         </li>
       </ul>
@@ -70,10 +77,10 @@ export function ReturnsPage() {
       <h2>Як повернути</h2>
       <ol>
         <li>
-          Зателефонуйте {SHOP.phone} або напишіть на {SHOP.email}, назвіть номер замовлення.
+          {filled(' або ', `Зателефонуйте ${SHOP.phone}`, writeTo)}, назвіть номер замовлення.
         </li>
         <li>Надішліть товар Новою Поштою на адресу, яку назве менеджер, або принесіть у магазин.</li>
-        <li>Гроші повертаємо на картку, з якої була оплата, протягом [7] днів після отримання товару.</li>
+        <li>Гроші повертаємо на картку, з якої була оплата, після отримання товару.</li>
       </ol>
     </Page>
   )
@@ -87,16 +94,28 @@ export function ContactsPage() {
         <dd>
           <a href={SHOP.phoneHref}>{SHOP.phone}</a>
         </dd>
-        <dt>Email</dt>
-        <dd>{SHOP.email}</dd>
+        {SHOP.email && (
+          <>
+            <dt>Email</dt>
+            <dd>
+              <a href={`mailto:${SHOP.email}`}>{SHOP.email}</a>
+            </dd>
+          </>
+        )}
         <dt>Магазин і самовивіз</dt>
         <dd>{SHOP.pickupAddress}</dd>
-        <dt>Графік</dt>
-        <dd>{SHOP.hours}</dd>
-        <dt>Продавець</dt>
-        <dd>
-          {SHOP.legalName}, {SHOP.taxId}
-        </dd>
+        {SHOP.hours && (
+          <>
+            <dt>Графік</dt>
+            <dd>{SHOP.hours}</dd>
+          </>
+        )}
+        {SHOP.legalName && (
+          <>
+            <dt>Продавець</dt>
+            <dd>{filled(', ', SHOP.legalName, SHOP.taxId)}</dd>
+          </>
+        )}
       </dl>
     </Page>
   )
@@ -105,8 +124,9 @@ export function ContactsPage() {
 export function OfferPage() {
   return (
     <Page title="Публічна оферта">
+      <DraftNote />
       <p className="muted">
-        Договір купівлі-продажу товарів дистанційним способом між {SHOP.legalName} (далі — Продавець) і покупцем.
+        Договір купівлі-продажу товарів дистанційним способом між {SHOP.legalName || 'продавцем'} (далі — Продавець) і покупцем.
       </p>
       <h2>1. Загальні положення</h2>
       <p>
@@ -143,7 +163,7 @@ export function OfferPage() {
       </p>
       <h2>7. Реквізити продавця</h2>
       <p>
-        {SHOP.legalName}, {SHOP.taxId}, {SHOP.legalAddress}. Телефон: {SHOP.phone}, email: {SHOP.email}.
+        {filled(', ', SHOP.legalName, SHOP.taxId, SHOP.legalAddress, `телефон: ${SHOP.phone}`, SHOP.email && `email: ${SHOP.email}`)}.
       </p>
     </Page>
   )
@@ -152,8 +172,9 @@ export function OfferPage() {
 export function PrivacyPage() {
   return (
     <Page title="Політика конфіденційності">
+      <DraftNote />
       <p>
-        {SHOP.legalName} обробляє персональні дані покупців відповідно до Закону України «Про захист персональних
+        {SHOP.legalName || 'Продавець'} обробляє персональні дані покупців відповідно до Закону України «Про захист персональних
         даних».
       </p>
       <h2>Які дані ми збираємо</h2>
@@ -175,8 +196,7 @@ export function PrivacyPage() {
       </p>
       <h2>Ваші права</h2>
       <p>
-        Ви можете дізнатися, які дані про вас зберігаються, виправити або видалити їх: напишіть на {SHOP.email} або
-        зателефонуйте {SHOP.phone}.
+        Ви можете дізнатися, які дані про вас зберігаються, виправити або видалити їх: {filled(' або ', writeTo, `зателефонуйте ${SHOP.phone}`)}.
       </p>
     </Page>
   )

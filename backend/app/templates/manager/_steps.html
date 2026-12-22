@@ -1,0 +1,7 @@
+{# Шлях нового товару: Excel → фото з Vivat → на сайт. now — номер поточного кроку. #}
+<div class="col-12"><nav class="m-tabs w-100" aria-label="Кроки">
+  {% for view, title in (("view-import_stock", "1. Файл з Торгсофту"), ("view-vivat_photos", "2. Фото й дані з Vivat"), ("view-publish", "3. Показати на сайті")) %}
+  <a class="btn {% if loop.index == now %}btn-primary{% endif %}" href="{{ url_for('admin:' ~ view) }}" {% if loop.index == now %}aria-current="step"{% endif %}>{{ title }}</a>
+  {% if not loop.last %}<span class="align-self-center text-secondary d-none d-md-inline">→</span>{% endif %}
+  {% endfor %}
+</nav></div>

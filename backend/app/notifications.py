@@ -15,7 +15,7 @@ def money(value: Decimal) -> str:
 
 
 def _admin_link(order: Order) -> str:
-    return f"{settings.api_url.rstrip('/')}/admin/order/details/{order.id}"
+    return f"{settings.api_url.rstrip('/')}/admin/orders/{order.id}"
 
 
 def new_order(order: Order) -> str:

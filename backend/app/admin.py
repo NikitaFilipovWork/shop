@@ -7,9 +7,7 @@
 import asyncio
 import base64
 import secrets
-from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from markupsafe import Markup
 from sqladmin import Admin, BaseView, ModelValidationError, ModelView, action, expose
@@ -21,13 +19,14 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from wtforms import SelectField
 
-from app import dashboard, mail, media, notifications, photos, publish, ratelimit, telegram
+from app import dashboard, mail, manager, notifications, photos, publish, ratelimit, telegram
 from app.config import Settings, settings
 from app.db import SessionLocal
-from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, StockAlert, Variant
+from app.models import Category, Order, OrderStatus, Payment, Product, ProductImage, StockAlert, Variant
 from app.models.orders import ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, status_label
 from app.models.payments import PAYMENT_STATUS_LABELS
-from app.services import stock
+from app.services.order_changes import ChangeError, clean_ttn, move, write_to_customer
+from app.services.stock import add_note
 from app.stock_import.parser import ImportFormatError, parse, read_rows
 from app.stock_import.service import import_stock
 
@@ -62,6 +61,8 @@ class AdminAuth(AuthenticationBackend):
 class CategoryAdmin(ModelView, model=Category):
     name = "Категорія"
     name_plural = "Категорії"
+    category = "Ще"
+    category_icon = "fa-solid fa-ellipsis"
     icon = "fa-solid fa-folder"
     column_list = [Category.id, Category.name, Category.parent, Category.slug, Category.sort_order]
     column_sortable_list = [Category.name, Category.sort_order]
@@ -123,6 +124,9 @@ async def _bulk(view, request: Request, **values) -> RedirectResponse:
 
 
 class ProductAdmin(ModelView, model=Product):
+    def is_visible(self, request: Request) -> bool:  # є зручна сторінка в app/manager.py; ця — запасна
+        return False
+
     name = "Товар"
     name_plural = "Товари"
     icon = "fa-solid fa-bag-shopping"
@@ -223,6 +227,9 @@ class ProductAdmin(ModelView, model=Product):
 
 
 class VariantAdmin(ModelView, model=Variant):
+    def is_visible(self, request: Request) -> bool:  # є зручна сторінка в app/manager.py; ця — запасна
+        return False
+
     name = "Варіант"
     name_plural = "Варіанти (ціни й залишки)"
     icon = "fa-solid fa-palette"
@@ -264,6 +271,9 @@ class VariantAdmin(ModelView, model=Variant):
 
 
 class ProductImageAdmin(ModelView, model=ProductImage):
+    def is_visible(self, request: Request) -> bool:  # є зручна сторінка в app/manager.py; ця — запасна
+        return False
+
     name = "Фото"
     name_plural = "Фото товарів"
     icon = "fa-solid fa-image"
@@ -276,29 +286,13 @@ class ProductImageAdmin(ModelView, model=ProductImage):
     }
 
 
-KYIV = ZoneInfo("Europe/Kyiv")
-STATUS_COLORS = {
-    OrderStatus.new: "secondary",
-    OrderStatus.paid: "green",
-    OrderStatus.processing: "blue",
-    OrderStatus.shipped: "purple",
-    OrderStatus.completed: "teal",
-    OrderStatus.cancelled: "red",
-}
-
-
 def _kyiv_time(model, attr) -> str:
-    value = getattr(model, attr if isinstance(attr, str) else attr.key, None)
-    if value is None:
-        return ""
-    if value.tzinfo is None:  # SQLite у тестах віддає час без поясу; у базі завжди UTC
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(KYIV).strftime("%d.%m.%Y %H:%M")
+    return manager.kyiv(getattr(model, attr if isinstance(attr, str) else attr.key, None))
 
 
 def _status_label(model, _attr) -> Markup:
     label = status_label(model.status, model.delivery_method, model.payment_method)
-    color = STATUS_COLORS.get(model.status, "secondary")
+    color = manager.STATUS_COLORS.get(model.status, "secondary")
     return Markup('<span class="badge bg-{} text-{}-fg">{}</span>').format(color, color, label)
 
 
@@ -313,6 +307,9 @@ def _delivery_label(model, _attr) -> str:
 class OrderAdmin(ModelView, model=Order):
     """Замовлення створюють покупці на сайті. Тут — перегляд і зміна статусу.
     Створювати й видаляти замовлення в адмінці не можна, щоб випадково не втратити оплачене."""
+
+    def is_visible(self, request: Request) -> bool:  # є зручна сторінка в app/manager.py; ця — запасна
+        return False
 
     name = "Замовлення"
     name_plural = "Замовлення"
@@ -429,48 +426,24 @@ class OrderAdmin(ModelView, model=Order):
         return await _bulk(self, request, in_torgsoft=False)
 
     async def on_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
-        ttn = "".join(ch for ch in str(data.get("np_ttn") or "") if ch.isdigit())
-        if len(ttn) > 20:
-            raise ModelValidationError(np_ttn="ТТН Нової Пошти — 14 цифр (для міжнародних — до 20)")
-        data["np_ttn"] = ttn or None
-        new = data.get("status")
-        # Лист покупцю — лише в момент зміни статусу (після збереження).
-        request.state.new_status = new if new != model.status else None
-        request.state.new_ttn = bool(data["np_ttn"]) and data["np_ttn"] != model.np_ttn
-        if session is not None and new is not None and new != model.status:
-            await self._change_status(session, model, new, data)
-
-    async def _change_status(self, session, order: Order, new: str, data: dict) -> None:
-        """Залишок рухаємо лише на переході статусу, щоб не порахувати двічі."""
-        if new == OrderStatus.new and order.paid_at is not None:
-            # Форму відкрили, поки замовлення було новим, а покупець тим часом заплатив.
-            raise ModelValidationError(status="Замовлення вже оплачено. Оновіть сторінку й змініть статус ще раз")
-        items = list(await session.scalars(select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id)))
-        if new == OrderStatus.cancelled:
-            await stock.give_back(session, items)  # товар повертається в залишок
-            return
-        notes = []
-        # При оплаті при отриманні гроші приходять наприкінці: «Комплектується» й «Відправлено» — ще не оплачено.
-        got_money = new in (OrderStatus.paid, OrderStatus.completed) if order.is_cod else new in stock.HELD
-        if got_money and order.paid_at is None:
-            order.paid_at = datetime.now(UTC)
-            notes.append(f"Оплату відмічено вручну {datetime.now(KYIV):%d.%m.%Y %H:%M}")
-        if stock.holds(order, new) and not stock.holds(order, order.status):
-            if shortages := await stock.take(session, items):
-                notes.append(stock.shortage_note(shortages))
-        for note in notes:
-            data["manager_note"] = stock.add_note(data.get("manager_note"), note)
+        try:
+            data["np_ttn"] = clean_ttn(data.get("np_ttn"))
+            new = data.get("status")
+            # Лист покупцю — лише в момент зміни статусу (після збереження).
+            request.state.new_status = new if new != model.status else None
+            request.state.new_ttn = bool(data["np_ttn"]) and data["np_ttn"] != model.np_ttn
+            if session is not None and new is not None and new != model.status:
+                for note in await move(session, model, new):
+                    data["manager_note"] = add_note(data.get("manager_note"), note)
+        except ChangeError as e:
+            raise ModelValidationError(**{e.field: str(e)}) from None
 
     async def after_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
-        new = getattr(request.state, "new_status", None)
-        if new == OrderStatus.cancelled:
-            await mail.order_cancelled(model)
-        elif new == OrderStatus.shipped and model.delivery_method == "pickup":
-            async with self.session_maker() as fresh:  # для листа потрібні ще й товари
-                order = await fresh.get(Order, model.id, options=[selectinload(Order.items)])
-                await mail.order_ready(order)
-        elif model.status == OrderStatus.shipped and model.np_ttn and (new or getattr(request.state, "new_ttn", False)):
-            await mail.order_shipped(model)
+        async with self.session_maker() as fresh:  # для листа потрібні ще й товари
+            order = await fresh.get(Order, model.id, options=[selectinload(Order.items)])
+        await write_to_customer(
+            order, new_status=getattr(request.state, "new_status", None), new_ttn=getattr(request.state, "new_ttn", False)
+        )
 
 
 def _payment_status_label(model, _attr) -> str:
@@ -482,6 +455,8 @@ class PaymentAdmin(ModelView, model=Payment):
 
     name = "Оплата"
     name_plural = "Оплати"
+    category = "Ще"
+    category_icon = "fa-solid fa-ellipsis"
     icon = "fa-solid fa-credit-card"
     can_create = False
     can_edit = False
@@ -525,6 +500,8 @@ class StockAlertAdmin(ModelView, model=StockAlert):
 
     name = "Чекає на товар"
     name_plural = "Чекають на товар"
+    category = "Ще"
+    category_icon = "fa-solid fa-ellipsis"
     icon = "fa-solid fa-bell"
     can_create = False
     can_edit = False
@@ -628,6 +605,8 @@ class VivatPhotosView(BaseView):
     """Сторінка «Дані з Vivat»: як іде пошук і для яких товарів фото не знайшлося."""
 
     name = "Дані з Vivat"
+    category = "Ще"
+    category_icon = "fa-solid fa-ellipsis"
     icon = "fa-solid fa-images"
     session_maker = SessionLocal
 
@@ -679,53 +658,12 @@ class ProductPhotosView(BaseView):
             if product is None:
                 return RedirectResponse(str(request.url_for("admin:list", identity="product")), status_code=303)
             if request.method == "POST":
-                errors = await self._change(request, session, product)
+                errors = await manager.change_photos(await request.form(), session, product)
                 if not errors:
                     return RedirectResponse(str(request.url), status_code=303)
                 await session.refresh(product, ["images"])
             ctx = {"product": product, "errors": errors, "variants": {v.id: str(v) for v in product.variants}}
             return await self.templates.TemplateResponse(request, "product_photos.html", ctx)
-
-    async def _change(self, request: Request, session, product: Product) -> list[str]:
-        form = await request.form()
-        action = form.get("action")
-        images = list(product.images)
-        errors: list[str] = []
-
-        if action == "upload":
-            variant_ids = {v.id for v in product.variants}
-            raw = str(form.get("variant_id") or "")
-            variant_id = int(raw) if raw.isdigit() and int(raw) in variant_ids else None
-            uploads = [f for f in form.getlist("files") if isinstance(f, StarletteUploadFile) and f.filename]
-            if not uploads:
-                return ["Оберіть фото"]
-            for upload in uploads:
-                try:
-                    url = media.save_image(product.id, await upload.read(media.MAX_IMAGE_BYTES + 1))
-                except ValueError as e:
-                    errors.append(f"«{upload.filename}»: {e}")
-                    continue
-                images.append(ProductImage(product_id=product.id, variant_id=variant_id, url=url))
-                session.add(images[-1])
-        else:
-            raw = str(form.get("image_id") or "")
-            image = next((i for i in images if str(i.id) == raw), None)
-            if image is None:
-                return ["Фото не знайдено — можливо, його вже видалили"]
-            index = images.index(image)
-            if action == "delete":
-                images.remove(image)
-                await session.delete(image)
-                media.delete_image(image.url)
-            elif action == "up" and index > 0:
-                images[index - 1], images[index] = images[index], images[index - 1]
-            elif action == "down" and index < len(images) - 1:
-                images[index + 1], images[index] = images[index], images[index + 1]
-
-        for order, image in enumerate(images):  # перше фото — головне на сайті
-            image.sort_order = order
-        await session.commit()
-        return errors
 
 
 class SetCategoryView(BaseView):
@@ -884,13 +822,12 @@ def setup_admin(app) -> Admin:
         authentication_backend=AdminAuth(secret_key=settings.secret_key, **session_cookie_options(settings)),
         templates_dir=str(Path(__file__).parent / "templates"),
     )
-    admin.add_view(HomeView)
-    for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin, StockAlertAdmin):
+    for view in (
+        HomeView, manager.OrdersView, manager.ProductsView, StockImportView, PublishView,  # щодня
+        VivatPhotosView, CategoryAdmin, PaymentAdmin, StockAlertAdmin,  # «Ще»
+        # без пункту меню: сторінки одного товару чи замовлення й технічні таблиці
+        manager.OrderPageView, manager.NewProductView, manager.ProductPageView,
+        ProductPhotosView, SetCategoryView, PublishAllView, OrderAdmin, ProductAdmin, VariantAdmin, ProductImageAdmin,
+    ):
         admin.add_view(view)
-    admin.add_view(StockImportView)
-    admin.add_view(PublishView)
-    admin.add_view(VivatPhotosView)
-    admin.add_view(ProductPhotosView)
-    admin.add_view(SetCategoryView)
-    admin.add_view(PublishAllView)
     return admin

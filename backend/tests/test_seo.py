@@ -208,3 +208,16 @@ async def test_info_pages_have_own_titles(client):
 
 async def test_unknown_page_is_not_indexed(client):
     assert "noindex" in await seo_head(client, "/nema-takoi-storinky")
+
+
+@pytest.mark.parametrize("online", [True, False])
+async def test_descriptions_promise_only_real_payment(client, session, make_product, monkeypatch, online):
+    monkeypatch.setattr(settings, "payment_provider", "liqpay")
+    monkeypatch.setattr(settings, "liqpay_public_key", "p" if online else "")
+    monkeypatch.setattr(settings, "liqpay_private_key", "k" if online else "")
+    monkeypatch.setattr(settings, "cash_on_delivery", True)
+    await make_product("Термос", slug="termos")
+    for path in ("/product/termos", "/delivery"):
+        html = await head(client, path)
+        assert ("карткою" in html) is online, path
+        assert "при отриманні" in html, path

@@ -31,13 +31,19 @@ root = APIRouter(include_in_schema=False)
 PRIVATE = ("/cart", "/checkout", "/order/", "/orders", "/favorites")
 # Інформаційні сторінки (див. frontend/src/pages/InfoPages.tsx): свій заголовок і опис у пошуку.
 INFO = {
-    "/delivery": ("Доставка і оплата", "Доставка Новою Поштою по Україні, самовивіз, оплата карткою онлайн."),
+    "/delivery": ("Доставка і оплата", "Доставка Новою Поштою по Україні, самовивіз, {pay}."),
     "/returns": ("Обмін і повернення", "Як обміняти або повернути товар."),
     "/contacts": ("Контакти", "Телефон, адреса й години роботи магазину."),
     "/offer": ("Публічна оферта", "Умови продажу товарів в інтернет-магазині."),
     "/privacy": ("Політика конфіденційності", "Які дані покупця ми зберігаємо й навіщо."),
 }
 DESCRIPTION = "Рюкзаки, сумки, пенали, пляшки для води й термоси з доставкою Новою Поштою по всій Україні."
+
+
+def _pay() -> str:
+    """Обіцяємо лише ті способи оплати, які справді працюють."""
+    ways = [w for w, on in (("карткою онлайн", settings.online_payment), ("при отриманні", settings.cash_on_delivery)) if on]
+    return "оплата " + (" або ".join(ways) or "за домовленістю")
 
 
 def _abs(path: str) -> str:
@@ -108,7 +114,7 @@ async def _product(session: AsyncSession, slug: str) -> str:
     price_text = _money(prices[0]) if prices[0] == prices[-1] else f"від {_money(prices[0])}"
     description = _cut(p.description) if p.description.strip() else (
         f"{p.name} за {price_text} грн. {'В наявності' if in_stock else 'Немає в наявності'}. "
-        "Доставка Новою Поштою по Україні, оплата карткою."
+        f"Доставка Новою Поштою по Україні, {_pay()}."
     )
     availability = "https://schema.org/InStock" if in_stock else "https://schema.org/OutOfStock"
     if prices[0] == prices[-1]:
@@ -174,7 +180,7 @@ async def head(
     if route == "/":
         return _default(canonical=_abs("/"))
     if info := INFO.get(route.rstrip("/")):
-        return _render(f"{info[0]} | {settings.shop_name}", info[1], canonical=_abs(route.rstrip("/")))
+        return _render(f"{info[0]} | {settings.shop_name}", info[1].replace("{pay}", _pay()), canonical=_abs(route.rstrip("/")))
     return _render(f"Сторінку не знайдено | {settings.shop_name}", DESCRIPTION, noindex=True)
 
 

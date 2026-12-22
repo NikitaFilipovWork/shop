@@ -38,7 +38,7 @@ services:
       SITE_URL: https://${DOMAIN:?Впишіть DOMAIN у .env}
       API_URL: https://${DOMAIN}
       SHOP_NAME: ${SHOP_NAME:-Ранець}
-      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mono}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-liqpay}
       MONO_TOKEN: ${MONO_TOKEN:-}
       CASH_ON_DELIVERY: ${CASH_ON_DELIVERY:-true}
       LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}

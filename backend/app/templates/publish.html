@@ -10,13 +10,13 @@
     <td>{% if h.sellable %}<input class="form-check-input" type="checkbox" name="ids" value="{{ p.id }}" {% if checked %}checked{% endif %} aria-label="{{ p.name }}">{% endif %}</td>
     <td>{% if p.images %}<img src="{{ p.images[0].url }}" width="44" height="44" style="object-fit:contain;background:#fff" loading="lazy" alt="">{% endif %}</td>
     <td>
-      <a href="{{ url_for('admin:details', identity='product', pk=p.id) }}">{{ p.name }}</a>
+      <a href="{{ url_for('admin:view-product_page', product_id=p.id) }}">{{ p.name }}</a>
       {% for problem in h.problems %}<span class="badge bg-yellow-lt">{{ problem }}</span> {% endfor %}
     </td>
     <td>{{ p.category.name if p.category else "—" }}</td>
     <td>{{ h.price if h.price is not none else "—" }}</td>
     <td>{{ h.stock }}</td>
-    <td>{% if not p.images %}<a class="btn btn-sm" href="{{ url_for('admin:view-product_photos', product_id=p.id) }}">Додати фото</a>{% endif %}</td>
+    <td>{% if not p.images %}<a class="btn btn-sm" href="{{ url_for('admin:view-product_page', product_id=p.id) }}">Додати фото</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -24,6 +24,7 @@
 {% endmacro %}
 
 {% block content %}
+{% set now = 3 %}{% include "manager/_steps.html" %}
 <div class="col-12">
   {% if added is not none %}
   <div class="alert alert-success">Додано на сайт: <b>{{ added }}</b></div>

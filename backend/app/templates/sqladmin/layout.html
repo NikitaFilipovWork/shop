@@ -1,0 +1,33 @@
+{# Спільне оформлення всіх сторінок адмінки: щільніше, з більшими кнопками й придатне для телефона. #}
+{% extends "sqladmin_original/layout.html" %}
+{% block head %}
+<style>
+  .page-body { margin-top: .75rem; }
+  .page-header { margin-top: .75rem; min-height: 0; }
+  .page-title:empty, .page-pretitle:empty { display: none; }
+  .m-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .m-tabs .btn { --tblr-btn-padding-y: .35rem; }
+  .m-photo { width: 56px; height: 56px; object-fit: contain; background: #fff; border-radius: 4px; }
+  .m-nophoto { display: inline-flex; align-items: center; justify-content: center; color: #9aa4b2; border: 1px dashed #c8d0da; font-size: .7rem; text-align: center; line-height: 1.1; }
+  .m-num { width: 6.5rem; text-align: right; }
+  .m-num.changed { border-color: #f59f00; background: #fff9e6; }
+  .m-variant { display: flex; gap: .5rem; align-items: center; justify-content: flex-end; padding: .15rem 0; }
+  .m-variant small { flex: 1; text-align: right; min-width: 5rem; }
+  .m-bar { position: sticky; top: 0; z-index: 5; background: var(--tblr-card-bg, #fff); }
+  .m-pre { white-space: pre-line; overflow-wrap: anywhere; }
+  @media (max-width: 767px) {
+    .container-fluid { padding-left: .6rem; padding-right: .6rem; }
+    .m-table thead { display: none; }
+    .m-table, .m-table tbody, .m-table tr, .m-table td { display: block; }
+    .m-table tr { border-bottom: 1px solid var(--tblr-border-color); padding: .6rem .75rem; position: relative; }
+    .m-table td, .m-table td:first-child, .m-table td:last-child { border: 0; padding: .15rem 0 !important; }
+    .m-products tr { padding-left: 2.6rem; }
+    .m-products td.m-check { position: absolute; left: .75rem; top: .8rem; width: auto; }
+    .m-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .3rem; }
+    .m-tabs .btn { flex: none; }
+    .m-variant { justify-content: flex-start; flex-wrap: wrap; }
+    .m-variant small { flex: 1 0 100%; text-align: left; }
+    .m-num, .form-control, .form-select { font-size: 16px; } /* інакше iPhone збільшує сторінку */
+  }
+</style>
+{% endblock %}

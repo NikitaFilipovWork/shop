@@ -1,0 +1,87 @@
+{% extends "sqladmin/layout.html" %}
+{% import "manager/_parts.html" as ui %}
+{% block content_header %}
+<div class="mb-1"><a href="{{ url_for('admin:view-products') }}">← Усі товари</a></div>
+<h2 class="page-title">{{ p.name }}</h2>
+{% if p.is_published %}<a href="{{ site_url }}" target="_blank" rel="noopener">Подивитися на сайті</a>{% else %}<span class="text-secondary">Зараз приховано від покупців</span>{% endif %}
+{% endblock %}
+{% block content %}
+{{ ui.notice(notice) }}
+{% if errors %}{{ ui.problems(errors) }}{% endif %}
+
+<div class="col-lg-7"><form method="post" class="card" id="product">
+  <input type="hidden" name="action" value="save">
+  <div class="card-body">
+    <label class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="is_published" {% if checked("is_published", p.is_published) %}checked{% endif %}>
+      <span class="form-check-label"><b>Показувати на сайті</b></span></label>
+    <label class="form-label w-100">Назва<input class="form-control mt-1" name="name" value="{{ val('name', p.name) }}" maxlength="500" required></label>
+
+    {% for v in p.variants %}
+    <fieldset class="border rounded p-3 mb-3">
+      {% if p.variants|length > 1 %}<legend class="h4 mb-2">{{ v }}</legend>{% endif %}
+      <div class="row g-2">
+        <div class="col-6 col-md-4"><div class="form-label">Ціна, грн</div>{{ ui.number("price_" ~ v.id, plain(v.price), "Ціна", typed=val("price_" ~ v.id, plain(v.price))) }}</div>
+        <div class="col-6 col-md-4"><div class="form-label">Залишок, шт.</div>{{ ui.number("stock_" ~ v.id, v.stock, "Залишок", "numeric", typed=val("stock_" ~ v.id, v.stock)) }}</div>
+        <div class="col-6 col-md-4"><div class="form-label">Стара ціна (знижка)</div><input class="form-control m-num" name="old_price_{{ v.id }}" value="{{ val('old_price_' ~ v.id, plain(v.old_price)) }}" inputmode="decimal" aria-label="Стара ціна"></div>
+        <label class="col-6 form-label">Колір<input class="form-control mt-1" name="color_{{ v.id }}" value="{{ val('color_' ~ v.id, v.color) }}" maxlength="50"></label>
+        <label class="col-6 form-label">Розмір / об'єм<input class="form-control mt-1" name="size_{{ v.id }}" value="{{ val('size_' ~ v.id, v.size) }}" maxlength="20"></label>
+        <label class="col-6 form-label">Артикул<input class="form-control mt-1" name="sku_{{ v.id }}" value="{{ val('sku_' ~ v.id, v.sku) }}" maxlength="30"></label>
+        <label class="col-6 form-label">Штрихкод<input class="form-control mt-1" name="barcode_{{ v.id }}" value="{{ val('barcode_' ~ v.id, v.barcode) }}" maxlength="40"></label>
+      </div>
+    </fieldset>
+    {% endfor %}
+    <details class="mb-3" {% if val("price_new", "") or val("color_new", "") %}open{% endif %}><summary>Додати ще один колір або розмір</summary>
+      <div class="row g-2 mt-1">
+        {% for name, label, mode in (("color_new", "Колір", "text"), ("size_new", "Розмір / об'єм", "text"), ("price_new", "Ціна, грн", "decimal"), ("stock_new", "Залишок, шт.", "numeric"), ("sku_new", "Артикул", "text")) %}
+        <label class="col-6 col-md-4 form-label">{{ label }}<input class="form-control mt-1" name="{{ name }}" value="{{ val(name, '') }}" inputmode="{{ mode }}"></label>
+        {% endfor %}
+      </div>
+    </details>
+
+    <div class="row g-2">
+      <label class="col-md-8 form-label">Категорія<select class="form-select mt-1" name="category_id"><option value="">Без категорії</option>
+        {% for id, name in categories %}<option value="{{ id }}" {% if id|string == val("category_id", p.category_id) %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label class="col-md-4 form-label">Бренд<input class="form-control mt-1" name="brand" value="{{ val('brand', p.brand) }}" maxlength="100"></label>
+    </div>
+    <label class="form-label w-100">Опис<textarea class="form-control mt-1" name="description" rows="6">{{ val('description', p.description) }}</textarea></label>
+    <label class="form-label w-100">Характеристики — кожна з нового рядка, «Назва: значення»
+      <textarea class="form-control mt-1" name="specs" rows="5" placeholder="Вага, г: 790">{{ val('specs', specs) }}</textarea></label>
+    <label class="form-label w-100">Відео (посилання на YouTube)<input class="form-control mt-1" name="video_url" value="{{ val('video_url', p.video_url) }}" maxlength="300"></label>
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="is_featured" {% if checked("is_featured", p.is_featured) %}checked{% endif %}>
+      <span class="form-check-label">Показувати в «Популярних товарах» на головній</span></label>
+  </div>
+  <div class="card-footer m-bar" style="top:auto;bottom:0"><button class="btn btn-primary btn-lg">Зберегти</button></div>
+</form></div>
+
+<div class="col-lg-5"><div class="card"><div class="card-body">
+  <h3 class="card-title">Фото</h3>
+  <form method="post" enctype="multipart/form-data" class="mb-3">
+    <input type="hidden" name="action" value="upload">
+    {% if variant_names|length > 1 %}<select class="form-select mb-2" name="variant_id" aria-label="Для якого кольору"><option value="">Для всіх кольорів</option>
+      {% for id, label in variant_names.items() %}<option value="{{ id }}">{{ label }}</option>{% endfor %}</select>{% endif %}
+    <label class="btn btn-primary">+ Додати фото<input class="visually-hidden" type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple onchange="this.form.submit()"></label>
+    <div class="form-hint">Можна вибрати кілька одразу. JPG, PNG або WebP.</div>
+  </form>
+  <div class="row g-2">
+    {% for image in p.images %}
+    <div class="col-6"><div class="border rounded p-1">
+      <img src="{{ image.url }}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff" alt="">
+      <div class="small text-secondary px-1">{% if loop.first %}<b>Головне</b>{% endif %} {{ variant_names.get(image.variant_id, "") if variant_names|length > 1 }}</div>
+      <form method="post" class="d-flex flex-wrap gap-1 p-1"><input type="hidden" name="image_id" value="{{ image.id }}">
+        {% if not loop.first %}<button class="btn btn-sm" name="action" value="first">Зробити головним</button>{% endif %}
+        <button class="btn btn-sm btn-outline-danger" name="action" value="delete" onclick="return confirm('Видалити це фото?')">Видалити</button></form>
+    </div></div>
+    {% else %}<p class="text-secondary">Фото ще немає.</p>{% endfor %}
+  </div>
+</div></div></div>
+{% endblock %}
+{% block tail %}
+<script>
+  {# Фото зберігаються окремою кнопкою: попередити, якщо в полях є незбережене. #}
+  const form = document.getElementById("product");
+  let dirty = {{ "true" if errors else "false" }};
+  form.addEventListener("input", () => { dirty = true; });
+  form.addEventListener("submit", () => { dirty = false; });
+  window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+</script>
+{% endblock %}

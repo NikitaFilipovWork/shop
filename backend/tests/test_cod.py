@@ -167,4 +167,4 @@ async def test_dashboard_page_shows_orders_to_confirm(admin_client, kite):
     await login(admin_client)
     page = await admin_client.get("/admin/", follow_redirects=True)
     assert "Підтвердити по телефону" in page.text
-    assert "status=new&amp;payment=cod" in page.text
+    assert "/admin/orders?stage=confirm" in page.text

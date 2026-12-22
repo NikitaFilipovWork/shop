@@ -1,36 +1,9 @@
 {% extends "sqladmin/layout.html" %}
 {% macro name(row) %}{{ row.name }}{% if row.label %} <span class="text-secondary">({{ row.label }})</span>{% endif %}{% endmacro %}
+{% block content_header %}<h2 class="page-title">Головна</h2>{% endblock %}
 {% block content %}
-{% for s in data.sales %}
-<div class="col-sm-4">
-  <div class="card">
-    <div class="card-body">
-      <div class="text-secondary">{{ s.label }}</div>
-      <div class="h1 mb-1">{{ money(s.total) }}</div>
-      <div class="text-secondary">
-        оплачених замовлень: {{ s.orders }}{% if s.orders %}, середній чек {{ money(s.average) }}{% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-{% endfor %}
-
-{% set missing = checks | rejectattr("ok") | list %}
-{% if missing %}
-<div class="col-12">
-  <div class="alert alert-warning mb-0 w-100">
-    <div>
-      <b>Ще не налаштовано</b> (у файлі .env на сервері):
-      <ul class="mb-0 mt-2">
-        {% for c in missing %}<li><b>{{ c.name }}</b> — {{ c.hint }}</li>{% endfor %}
-      </ul>
-    </div>
-  </div>
-</div>
-{% endif %}
-
 {% set todo = data.todo | selectattr("count") | list %}
-<div class="col-lg-6">
+<div class="col-12">
   <div class="card">
     <div class="card-header"><h3 class="card-title">Що зробити</h3></div>
     {% if todo %}
@@ -47,6 +20,20 @@
     {% endif %}
   </div>
 </div>
+
+{% for s in data.sales %}
+<div class="col-sm-4">
+  <div class="card">
+    <div class="card-body">
+      <div class="text-secondary">{{ s.label }}</div>
+      <div class="h1 mb-1">{{ money(s.total) }}</div>
+      <div class="text-secondary">
+        оплачених замовлень: {{ s.orders }}{% if s.orders %}, середній чек {{ money(s.average) }}{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
 
 <div class="col-lg-6">
   <div class="card">
@@ -91,15 +78,23 @@
 </div>
 {% endif %}
 
+{% set missing = checks | rejectattr("ok") | list %}
 <div class="col-lg-6">
   <div class="card">
-    <div class="card-header"><h3 class="card-title">Перевірка сповіщень</h3></div>
+    <div class="card-header"><h3 class="card-title">Що підключено</h3></div>
     <div class="card-body">
-      {% if sent %}<ul>{% for line in sent %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-      <p class="text-secondary">Лист прийде на вашу пошту магазину, повідомлення — у Telegram.</p>
-      <form method="POST" action="{{ url_for('admin:view-home') }}">
-        <button class="btn btn-secondary" type="submit">Надіслати пробні сповіщення</button>
+      {% for c in checks %}
+      <div class="mb-1">{% if c.ok %}<span class="text-green">✓</span> {{ c.name }}{% else %}<span class="text-orange">○</span> {{ c.name }} — <span class="text-secondary">ще не підключено</span>{% endif %}</div>
+      {% endfor %}
+      {% if sent %}<div class="alert alert-info mt-3 mb-0"><ul class="mb-0">{% for line in sent %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
+      <form method="POST" action="{{ url_for('admin:view-home') }}" class="mt-3">
+        <button class="btn" type="submit">Надіслати пробні сповіщення</button>
       </form>
+      {% if missing %}
+      <details class="mt-3 text-secondary"><summary>Для того, хто налаштовує сервер</summary>
+        <ul class="mb-0 mt-2">{% for c in missing %}<li>{{ c.name }}: {{ c.hint }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
     </div>
   </div>
 </div>

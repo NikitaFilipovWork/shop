@@ -1,0 +1,18 @@
+{% extends "sqladmin/layout.html" %}
+{% import "manager/_parts.html" as ui %}
+{% block content_header %}<div class="mb-1"><a href="{{ url_for('admin:view-products') }}">← Усі товари</a></div><h2 class="page-title">Новий товар</h2>{% endblock %}
+{% block content %}
+{% if errors %}{{ ui.problems(errors) }}{% endif %}
+<div class="col-lg-7"><form method="post" class="card"><div class="card-body">
+  <label class="form-label w-100">Назва<input class="form-control mt-1" name="name" value="{{ form.get('name', '') }}" maxlength="500" required autofocus></label>
+  <div class="row g-2">
+    <label class="col-6 form-label">Ціна, грн<input class="form-control mt-1" name="price" value="{{ form.get('price', '') }}" inputmode="decimal" required></label>
+    <label class="col-6 form-label">Залишок, шт.<input class="form-control mt-1" name="stock" value="{{ form.get('stock', '') }}" inputmode="numeric" required></label>
+    <label class="col-md-6 form-label">Артикул<input class="form-control mt-1" name="sku" value="{{ form.get('sku', '') }}" maxlength="30"></label>
+    <label class="col-md-6 form-label">Категорія<select class="form-select mt-1" name="category_id"><option value="">Без категорії</option>
+      {% for id, name in categories %}<option value="{{ id }}" {% if id|string == form.get('category_id') %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  </div>
+  <p class="text-secondary">Фото, опис і колір додасте на наступній сторінці. Покупці побачать товар, коли ви ввімкнете «Показувати на сайті».</p>
+  <button class="btn btn-primary btn-lg">Створити товар</button>
+</div></form></div>
+{% endblock %}

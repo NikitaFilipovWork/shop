@@ -1,0 +1,87 @@
+{% extends "sqladmin/layout.html" %}
+{% import "manager/_parts.html" as ui %}
+{% block content_header %}
+<div class="d-flex flex-wrap gap-2 align-items-center">
+  <h2 class="page-title me-auto">Товари</h2>
+  <a class="btn" href="{{ url_for('admin:view-import_stock') }}">Завантажити з Excel</a>
+  <a class="btn btn-primary" href="{{ url_for('admin:view-new_product') }}">+ Новий товар</a>
+</div>
+{% endblock %}
+{% block content %}
+{{ ui.notice(notice) }}
+<div class="col-12"><div class="card">
+  <div class="card-body">
+    <form method="get" class="row g-2 mb-3" role="search">
+      <div class="col-md"><input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Назва, артикул або штрихкод" aria-label="Пошук товарів"></div>
+      <div class="col-md-4"><select class="form-select" name="category" aria-label="Категорія" onchange="this.form.submit()">
+        <option value="">Усі категорії</option>
+        <option value="none" {% if category == "none" %}selected{% endif %}>Без категорії</option>
+        {% for id, name in categories %}<option value="{{ id }}" {% if id == category %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></div>
+      <input type="hidden" name="show" value="{{ show }}">
+      <div class="col-auto"><button class="btn btn-primary">Знайти</button>
+        {% if q or category %}<a class="btn" href="?show={{ show }}">Скинути</a>{% endif %}</div>
+    </form>
+    <div class="m-tabs">
+      {% for key, label in tabs.items() %}<a class="btn {% if key == show %}btn-primary{% endif %}" href="?{{ {'show': key, 'q': q, 'category': category}|urlencode }}">{{ label }}</a>{% endfor %}
+    </div>
+  </div>
+  <form method="post" id="products">
+    <div class="card-body m-bar border-top border-bottom d-flex flex-wrap gap-2 align-items-center py-2">
+      <button class="btn btn-primary" name="action" value="save">Зберегти ціни й залишки</button>
+      <span class="text-secondary me-auto">Знайдено: {{ total }}</span>
+      <div class="d-flex gap-2">
+        <select class="form-select" name="bulk" aria-label="Дія з відміченими">
+          <option value="">З відміченими…</option>
+          <option value="show">Показати на сайті</option><option value="hide">Сховати з сайту</option>
+          <option value="feature">Додати на головну</option><option value="unfeature">Прибрати з головної</option>
+          <optgroup label="Перенести в категорію">{% for id, name in categories %}<option value="category:{{ id }}">{{ name }}</option>{% endfor %}</optgroup>
+        </select>
+        <button class="btn" name="action" value="bulk">Виконати</button>
+      </div>
+    </div>
+    <table class="table card-table table-vcenter m-table m-products">
+      <thead><tr><th class="w-1"><input class="form-check-input" type="checkbox" id="all" aria-label="Відмітити всі"></th><th class="w-1"></th><th>Товар</th><th class="text-end">Ціна, грн · Залишок, шт.</th></tr></thead>
+      <tbody>
+      {% for p in products %}
+      {% set url = url_for('admin:view-product_page', product_id=p.id) %}
+      <tr>
+        <td class="m-check"><input class="form-check-input" type="checkbox" name="ids" value="{{ p.id }}" aria-label="Відмітити: {{ p.name }}"></td>
+        <td><a href="{{ url }}" tabindex="-1">{{ ui.photo(photo(p)) }}</a></td>
+        <td>
+          <a href="{{ url }}"><b>{{ p.name }}</b></a>
+          <div class="text-secondary small">{{ p.category.name if p.category else "без категорії" }}{% for v in p.variants if v.sku %}{% if loop.first %} · арт. {% else %}, {% endif %}{{ v.sku }}{% endfor %}</div>
+          {% if p.is_published %}<span class="badge bg-green-lt">на сайті</span>{% else %}<span class="badge bg-secondary-lt">приховано</span>{% endif %}
+          {% if p.is_featured %}<span class="badge bg-blue-lt">на головній</span>{% endif %}
+        </td>
+        <td>{% for v in p.variants %}<div class="m-variant">
+          {% if p.variants|length > 1 %}<small>{{ v }}</small>{% endif %}
+          {{ ui.number("price_" ~ v.id, plain(v.price), "Ціна: " ~ p.name) }}<span class="d-md-none">грн</span>
+          {{ ui.number("stock_" ~ v.id, v.stock, "Залишок: " ~ p.name, "numeric") }}<span class="d-md-none">шт.</span>
+        </div>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </form>
+  {% if not products %}<div class="card-body">Нічого не знайдено.</div>{% endif %}
+  {{ ui.pager(pages) }}
+</div></div>
+{% endblock %}
+{% block tail %}
+<script>
+  const form = document.getElementById("products");
+  let dirty = false;
+  form.addEventListener("input", (e) => {
+    if (!e.target.classList.contains("m-num")) return;
+    e.target.classList.toggle("changed", e.target.value !== e.target.defaultValue);
+    dirty = !!form.querySelector(".changed");
+  });
+  form.addEventListener("submit", (e) => {
+    if (e.submitter && e.submitter.value === "bulk" && dirty && !confirm("Змінені ціни й залишки ще не збережено. Продовжити без них?")) return e.preventDefault();
+    dirty = false;
+  });
+  window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+  document.getElementById("all").addEventListener("change", (e) => form.querySelectorAll('[name="ids"]').forEach((c) => { c.checked = e.target.checked; }));
+</script>
+{% endblock %}

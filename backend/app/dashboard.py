@@ -108,18 +108,18 @@ async def _count(session: AsyncSession, model, condition: ColumnElement[bool]) -
 async def _todo(session: AsyncSession) -> list[Todo]:
     plan = [
         ("refund", "Повернути гроші покупцям", "/admin/payment/list?refund=yes", Payment, NEEDS_REFUND, True),
-        ("confirm", "Підтвердити по телефону (оплата при отриманні)", "/admin/order/list?status=new&payment=cod", Order,
+        ("confirm", "Підтвердити по телефону (оплата при отриманні)", "/admin/orders?stage=confirm", Order,
          TO_CONFIRM, True),
-        ("paid", "Зібрати замовлення (оплачені)", "/admin/order/list?status=paid", Order, Order.status == OrderStatus.paid, True),
-        ("processing", "Відправити або видати зібране", "/admin/order/list?status=processing", Order,
+        ("paid", "Зібрати замовлення (оплачені)", "/admin/orders?stage=pack", Order, Order.status == OrderStatus.paid, True),
+        ("processing", "Відправити або видати зібране", "/admin/orders?stage=send", Order,
          Order.status == OrderStatus.processing, False),
-        ("no_ttn", "Вписати ТТН: відправлено без накладної", "/admin/order/list?ttn=none", Order, NO_TTN, False),
-        ("torgsoft", "Провести продажі в Торгсофті", "/admin/order/list?torgsoft=no", Order, NOT_IN_TORGSOFT, False),
-        ("unpaid", "Чекають на оплату (можна зателефонувати)", "/admin/order/list?status=new&payment=online", Order,
+        ("no_ttn", "Вписати ТТН: відправлено без накладної", "/admin/orders?stage=no_ttn", Order, NO_TTN, False),
+        ("torgsoft", "Провести продажі в Торгсофті", "/admin/orders?stage=torgsoft", Order, NOT_IN_TORGSOFT, False),
+        ("unpaid", "Чекають на оплату (можна зателефонувати)", "/admin/orders?stage=unpaid", Order,
          UNPAID, False),
-        ("no_photo", "Додати фото: товари на сайті без фото", "/admin/product/list?is_published=true&photos=none", Product,
+        ("no_photo", "Додати фото: товари на сайті без фото", "/admin/products?show=site_no_photo", Product,
          NO_PHOTO, False),
-        ("hidden", "Показати на сайті: є на складі, але приховані", "/admin/product/list?is_published=false&stock=in", Product,
+        ("hidden", "Показати на сайті: є на складі, але приховані", "/admin/products?show=hidden_stock", Product,
          HIDDEN_IN_STOCK, False),
     ]
     return [

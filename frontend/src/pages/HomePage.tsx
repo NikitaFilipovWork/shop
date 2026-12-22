@@ -5,7 +5,7 @@ import { RecentlyViewed } from '../components/RecentlyViewed'
 import { Benefits } from '../components/Benefits'
 import { LoadError } from '../components/LoadError'
 import { topCategories } from '../lib/categories'
-import { SHOP } from '../config'
+import { filled, SHOP } from '../config'
 import { useTitle } from '../lib/useTitle'
 
 export function HomePage() {
@@ -37,7 +37,7 @@ export function HomePage() {
         <section className="hero">
           <div className="hero__text">
             <h1>Усе до школи: рюкзаки, пенали, пляшки й термоси</h1>
-            <p>Відправляємо Новою Поштою {SHOP.shipping}. Самовивіз — безкоштовно.</p>
+            <p>{filled(' ', 'Відправляємо Новою Поштою', SHOP.shipping)}. Самовивіз — безкоштовно.</p>
           </div>
           <Link to="/catalog" className="btn btn--light">
             До каталогу →

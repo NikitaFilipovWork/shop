@@ -433,7 +433,7 @@ async def test_vivat_photos_page_lists_products_without_photos(admin_client, ses
     assert r.status_code == 200
     assert "Дані з Vivat" in r.text
     assert "Брелок" in r.text and "HP25-3001-1" in r.text
-    assert f"/admin/product-photos/{searched.id}" in r.text  # додати фото вручну
+    assert f"/admin/products/{searched.id}" in r.text  # додати фото вручну
     assert "Шукати ще раз" in r.text
 
 

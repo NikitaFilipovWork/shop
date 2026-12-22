@@ -1,0 +1,109 @@
+{% extends "sqladmin/layout.html" %}
+{% import "manager/_parts.html" as ui %}
+{% block content_header %}
+<div class="mb-1"><a href="{{ url_for('admin:view-orders') }}">← Усі замовлення</a></div>
+<h2 class="page-title d-flex flex-wrap gap-2">№{{ order.number }}
+  <span class="badge bg-{{ colors[order.status] }} text-{{ colors[order.status] }}-fg">{{ statuses[order.status] }}</span></h2>
+<div class="text-secondary">{{ kyiv(order.created_at) }}</div>
+{% endblock %}
+{% block content %}
+{{ ui.notice(notice) }}
+{% set cancelled = order.status == "cancelled" %}
+{% if order.paid_at and cancelled %}
+<div class="col-12"><div class="alert alert-danger mb-0 w-100">Замовлення скасовано, але його було оплачено {{ kyiv(order.paid_at) }}. Поверніть гроші покупцю.</div></div>
+{% endif %}
+
+<div class="col-lg-7">
+  <div class="w-100">
+  {% if step %}
+  <div class="card mb-3 border-primary"><div class="card-body">
+    <h3 class="card-title mb-2">Що зробити зараз</h3>
+    {% if step.hint %}<p>{{ step.hint }}</p>{% endif %}
+    {% if order.status == "new" and order.is_cod %}<p><a class="btn btn-lg" href="tel:{{ order.customer_phone }}"><i class="fa-solid fa-phone me-2"></i>{{ order.customer_phone }}</a></p>{% endif %}
+    <form method="post">
+      <input type="hidden" name="action" value="status"><input type="hidden" name="from" value="{{ order.status }}">
+      {% if step.ttn %}<label class="form-label">ТТН Нової Пошти
+        <input class="form-control mt-1" name="np_ttn" value="{{ order.np_ttn or '' }}" inputmode="numeric" placeholder="20 4500 1234 5678" autocomplete="off"></label>{% endif %}
+      <button class="btn btn-primary btn-lg" name="to" value="{{ step.to }}">{{ step.label }}</button>
+    </form>
+  </div></div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">Товари</h3></div>
+    <table class="table card-table table-vcenter">
+      <tbody>
+      {% for i in order["items"] %}
+      {% set v = variants.get(i.variant_id) %}
+      <tr>
+        <td class="w-1">{{ ui.photo(photo(v.product) if v else none) }}</td>
+        <td>{% if v %}<a href="{{ url_for('admin:view-product_page', product_id=v.product_id) }}">{{ i.product_name }}</a>{% else %}{{ i.product_name }}{% endif %}
+          <div class="text-secondary small">{{ [i.variant_label, "арт. " ~ i.sku if i.sku else ""]|select|join(" · ") }}</div></td>
+        <td class="text-nowrap text-end">{{ i.qty }} × {{ money(i.price) }}<br><b>{{ money(i.price * i.qty) }}</b></td>
+      </tr>
+      {% endfor %}
+      <tr><td colspan="2"><b>Разом</b></td><td class="text-end text-nowrap"><b>{{ money(order.total) }}</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card"><div class="card-body">
+    <h3 class="card-title">Для себе</h3>
+    <form method="post">
+      <input type="hidden" name="action" value="details">
+      {% if order.delivery_method == "nova_poshta" and order.status in ("shipped", "completed") %}
+      <label class="form-label w-100">ТТН Нової Пошти
+        <input class="form-control mt-1" name="np_ttn" value="{{ order.np_ttn or '' }}" inputmode="numeric" autocomplete="off"></label>
+      {% endif %}
+      <label class="form-label w-100">Нотатка (покупець її не бачить)
+        <textarea class="form-control mt-1" name="manager_note" rows="3">{{ order.manager_note }}</textarea></label>
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="in_torgsoft" {% if order.in_torgsoft %}checked{% endif %}>
+        <span class="form-check-label">Продаж проведено в Торгсофті</span></label>
+      <button class="btn">Зберегти</button>
+    </form>
+  </div></div>
+  </div>
+</div>
+
+<div class="col-lg-5">
+  <div class="w-100">
+  <div class="card mb-3"><div class="card-body">
+    <h3 class="card-title">Покупець</h3>
+    <div>{{ order.customer_name }}</div>
+    <div><a href="tel:{{ order.customer_phone }}"><b>{{ order.customer_phone }}</b></a></div>
+    {% if order.customer_email %}<div><a href="mailto:{{ order.customer_email }}">{{ order.customer_email }}</a></div>{% endif %}
+    {% if others %}<div class="mt-1"><a href="{{ url_for('admin:view-orders') }}?q={{ order.customer_phone|urlencode }}">Інші замовлення з цього номера: {{ others }}</a></div>{% endif %}
+    {% if order.comment %}<div class="alert alert-info mt-3 mb-0 m-pre">{{ order.comment }}</div>{% endif %}
+  </div></div>
+  <div class="card mb-3"><div class="card-body">
+    <h3 class="card-title">Доставка</h3>
+    <div>{{ order.delivery_text }}</div>
+    {% if order.np_ttn %}<div class="mt-1">ТТН <b>{{ order.np_ttn }}</b> · <a href="https://novaposhta.ua/tracking/?cargo_number={{ order.np_ttn }}" target="_blank" rel="noopener">відстежити</a></div>{% endif %}
+  </div></div>
+  <div class="card mb-3"><div class="card-body">
+    <h3 class="card-title">Оплата: {{ methods[order.payment_method]|lower }}</h3>
+    <div>{% if order.paid_at %}<b class="text-green">Оплачено</b> {{ kyiv(order.paid_at) }}{% else %}Ще не оплачено{% endif %}</div>
+    {% for p in order.payments %}
+    <div class="small mt-2">{{ p.provider_label }} · {{ money(p.amount) }} · {{ payment_labels.get(p.status, p.status) }} <span class="text-secondary">{{ kyiv(p.created_at) }}</span>
+      {% if p.error %}<div class="text-danger">{{ p.error }}</div>{% endif %}</div>
+    {% endfor %}
+  </div></div>
+  <div class="card"><div class="card-body">
+    <p><a href="{{ site_url }}" target="_blank" rel="noopener">Як замовлення бачить покупець</a></p>
+    {% if order.status not in ("cancelled", "completed") %}
+    <form method="post" class="mb-3" onsubmit="return confirm('Скасувати замовлення №{{ order.number }}? Товар повернеться в залишок, покупець отримає лист.')">
+      <input type="hidden" name="action" value="status"><input type="hidden" name="from" value="{{ order.status }}">
+      <button class="btn btn-outline-danger" name="to" value="cancelled">Скасувати замовлення</button>
+    </form>
+    {% endif %}
+    <details><summary>Помилилися кроком? Змінити статус</summary>
+      <form method="post" class="d-flex gap-2 mt-2">
+        <input type="hidden" name="action" value="status"><input type="hidden" name="from" value="{{ order.status }}">
+        <select class="form-select" name="to" aria-label="Новий статус">{% for key, label in statuses.items() %}<option value="{{ key }}" {% if key == order.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <button class="btn">Змінити</button>
+      </form>
+    </details>
+  </div></div>
+  </div>
+</div>
+{% endblock %}

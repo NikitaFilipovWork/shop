@@ -4,6 +4,7 @@
 {% if job.running %}<meta http-equiv="refresh" content="5">{% endif %}
 {% endblock %}
 {% block content %}
+{% set now = 2 %}{% include "manager/_steps.html" %}
 <div class="col-12">
   <div class="card">
     <div class="card-header"><h3 class="card-title">Дані з Vivat</h3></div>
@@ -55,7 +56,7 @@
         <tr>
           <td>{{ p.name }}</td>
           <td>{{ p.variants|map(attribute="sku")|select|join(", ") }}</td>
-          <td><a class="btn btn-sm" href="{{ url_for('admin:view-product_photos', product_id=p.id) }}">Додати фото</a></td>
+          <td><a class="btn btn-sm" href="{{ url_for('admin:view-product_page', product_id=p.id) }}">Додати фото</a></td>
         </tr>
         {% endfor %}
         </tbody>

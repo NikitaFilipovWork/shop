@@ -101,7 +101,7 @@ async def test_dashboard_page(admin_client, make_product, add_order):
     await login(admin_client)
     page = (await admin_client.get("/admin/")).text
     assert "Сьогодні" in page and "Зібрати замовлення" in page
-    assert "/admin/order/list?status=paid" in page
+    assert "/admin/orders?stage=pack" in page
     # Нулі не показуємо: у списку лише те, що справді треба зробити.
     assert "Вписати ТТН" not in page
 
@@ -117,7 +117,8 @@ async def test_todo_links_open_matching_lists(admin_client, session, make_produc
         r = await admin_client.get(t.url)
         assert r.status_code == 200, t.url
         if t.count:
-            assert f"з {t.count}" in r.text, (t.key, t.url)
+            found = f"з {t.count}" if t.key == "refund" else f"Знайдено: {t.count}<"
+            assert found in r.text, (t.key, t.url)
 
 
 async def test_menu_leads_home(admin_client):

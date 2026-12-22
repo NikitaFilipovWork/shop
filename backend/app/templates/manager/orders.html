@@ -1,0 +1,56 @@
+{% extends "sqladmin/layout.html" %}
+{% import "manager/_parts.html" as ui %}
+{% block content_header %}<h2 class="page-title">Замовлення</h2>{% endblock %}
+{% block content %}
+{{ ui.notice(notice) }}
+<div class="col-12"><div class="card">
+  <div class="card-body">
+    <form method="get" class="d-flex gap-2 mb-3" role="search">
+      <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Номер, телефон, ім'я або ТТН" aria-label="Пошук замовлень">
+      <button class="btn btn-primary">Знайти</button>
+      {% if q %}<a class="btn" href="{{ url_for('admin:view-orders') }}">Скинути</a>{% endif %}
+    </form>
+    <div class="m-tabs">
+      {% for key, label in tabs.items() %}
+      <a class="btn {% if key == stage %}btn-primary{% endif %}" href="?stage={{ key }}">{{ label }}{% if counts[key] and key not in ("all", "done", "cancelled") %}&nbsp;<b>{{ counts[key] }}</b>{% endif %}</a>
+      {% endfor %}
+      {% for key, label in extra.items() %}
+      <a class="btn {% if key == stage %}btn-primary{% else %}btn-outline-warning{% endif %}" href="?stage={{ key }}">{{ label }}&nbsp;<b>{{ counts[key] }}</b></a>
+      {% endfor %}
+    </div>
+  </div>
+  {% set torgsoft = stage == "torgsoft" and orders %}
+  <form method="post">
+  {% if torgsoft %}
+  <div class="card-body border-top">
+    <p class="mb-2">Проведіть ці продажі в Торгсофті, відмітьте їх тут і натисніть кнопку. Поки не відмічено, імпорт залишків сам віднімає ці товари.</p>
+    <button class="btn btn-primary">Відмічені проведено в Торгсофті</button>
+  </div>
+  {% endif %}
+  <div class="card-body py-2 border-top text-secondary">Знайдено: {{ total }}</div>
+  <table class="table card-table table-vcenter m-table">
+    <thead><tr>{% if torgsoft %}<th></th>{% endif %}<th>Замовлення</th><th>Покупець</th><th>Товари</th><th>Сума</th><th>Що далі</th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+    {% set url = url_for('admin:view-order_page', order_id=o.id) %}
+    <tr>
+      {% if torgsoft %}<td><input class="form-check-input" type="checkbox" name="ids" value="{{ o.id }}" aria-label="№{{ o.number }}"></td>{% endif %}
+      <td>
+        <a href="{{ url }}"><b>№{{ o.number }}</b></a>
+        <span class="badge bg-{{ colors[o.status] }} text-{{ colors[o.status] }}-fg">{{ status_label(o.status, o.delivery_method, o.payment_method) }}</span>
+        <div class="text-secondary small">{{ kyiv(o.created_at) }}</div>
+      </td>
+      <td>{{ o.customer_name }}<br><a href="tel:{{ o.customer_phone }}">{{ o.customer_phone }}</a></td>
+      <td class="small">{% for i in o["items"][:3] %}<div>{{ i }}</div>{% endfor %}{% if o["items"]|length > 3 %}…і ще {{ o["items"]|length - 3 }}{% endif %}
+        <div class="text-secondary">{{ o.delivery_text }}</div></td>
+      <td class="text-nowrap"><b>{{ money(o.total) }}</b><div class="text-secondary small">{{ methods[o.payment_method] }}</div></td>
+      <td>{% set s = next_step(o) %}<a class="btn {% if s %}btn-primary{% endif %}" href="{{ url }}">{{ "Відкрити" if not s or o.status == "new" and not o.is_cod else {"new": "Підтвердити", "paid": "Збирати", "processing": "Видати" if o.delivery_method == "pickup" else "Відправити", "shipped": "Завершити"}[o.status] }}</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </form>
+  {% if not orders %}<div class="card-body">Тут поки нічого немає.</div>{% endif %}
+  {{ ui.pager(pages) }}
+</div></div>
+{% endblock %}

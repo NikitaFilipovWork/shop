@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApi, useCategories, type ProductPage } from '../api'
 import { useCart } from '../cart/CartContext'
-import { SHOP } from '../config'
+import { filled, SHOP } from '../config'
 import { CategoryNav } from './CategoryNav'
 import { useFavorites } from '../favorites/FavoritesContext'
 import { PaymentMarks } from './PaymentMarks'
@@ -201,7 +201,7 @@ export function Layout() {
         <div className="container footer__row">
           <span>© {new Date().getFullYear()} {SHOP.name}</span>
           <span>
-            {SHOP.phone} · {SHOP.hours}
+            {filled(' · ', SHOP.phone, SHOP.hours)}
           </span>
         </div>
       </footer>

@@ -1,0 +1,28 @@
+{% macro notice(n) %}
+{% if n and n.ok %}<div class="col-12"><div class="alert alert-success mb-0 w-100" role="status">{{ n.ok }}</div></div>{% endif %}
+{% if n and n.errors %}{{ problems(n.errors) }}{% endif %}
+{% endmacro %}
+
+{% macro problems(errors) %}
+<div class="col-12"><div class="alert alert-danger mb-0 w-100" role="alert"><div><b>Не збережено:</b>
+  <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div></div>
+{% endmacro %}
+
+{% macro pager(pages) %}
+{% if pages.last > 1 %}
+<div class="card-footer d-flex align-items-center gap-2">
+  {% if pages.prev %}<a class="btn" href="{{ pages.prev }}">← Назад</a>{% endif %}
+  <span class="text-secondary">Сторінка {{ pages.page }} з {{ pages.last }}</span>
+  {% if pages.next %}<a class="btn" href="{{ pages.next }}">Далі →</a>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro photo(url) %}
+{% if url %}<img class="m-photo" src="{{ url }}" loading="lazy" alt="">{% else %}<span class="m-photo m-nophoto">немає фото</span>{% endif %}
+{% endmacro %}
+
+{% macro number(name, value, label, mode="decimal", typed=none) %}
+<input type="hidden" name="was_{{ name }}" value="{{ value }}">
+<input class="form-control m-num" name="{{ name }}" value="{{ value if typed is none else typed }}" inputmode="{{ mode }}" autocomplete="off" aria-label="{{ label }}">
+{% endmacro %}
