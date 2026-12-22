@@ -1,9 +1,12 @@
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import ratelimit
+from app.config import settings
 from app.db import get_session
 from app.schemas.catalog import (
     CategoryOut,
@@ -13,7 +16,8 @@ from app.schemas.catalog import (
     ProductPage,
     VariantBrief,
 )
-from app.services import catalog
+from app.schemas.orders import Email
+from app.services import alerts, catalog
 from app.services.catalog import ProductFilters, SortOption
 
 router = APIRouter(tags=["catalog"])
@@ -85,3 +89,18 @@ async def variants(
 ) -> list[VariantBrief]:
     """Актуальні ціни й залишки для кошика."""
     return await catalog.variants_brief(session, ids)
+
+
+class NotifyIn(BaseModel):
+    email: Email
+
+
+@router.post("/variants/{variant_id}/notify", status_code=204)
+async def notify_when_available(session: Session, variant_id: int, data: NotifyIn, request: Request) -> None:
+    """«Повідомити, коли з'явиться»: один лист, коли варіант знову буде в наявності."""
+    if not settings.smtp_host:
+        raise HTTPException(status_code=503, detail="Сповіщення тимчасово недоступні")
+    if not ratelimit.stock_alerts.hit(ratelimit.client_ip(request)):
+        raise HTTPException(status_code=429, detail="Забагато запитів. Спробуйте за кілька хвилин.")
+    if not await alerts.subscribe(session, variant_id, data.email):
+        raise HTTPException(status_code=404, detail="Товар не знайдено")

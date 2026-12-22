@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app import media, search
+from app.config import settings
 from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.catalog import (
     CategoryOut,
@@ -270,6 +271,7 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
             )
             for v in p.variants
         ],
+        notify_available=bool(settings.smtp_host),
         images=[ImageOut(url=i.url, thumb=media.thumb_url(i.url), variant_id=i.variant_id) for i in p.images],
     )
 

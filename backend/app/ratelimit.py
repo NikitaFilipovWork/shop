@@ -52,5 +52,7 @@ def client_ip(request: Request) -> str:
 admin_login = RateLimiter(limit=5, window=15 * 60)
 # 20 замовлень за 10 хвилин з однієї адреси: мобільні оператори дають одну IP багатьом людям, тож із запасом.
 orders = RateLimiter(limit=20, window=10 * 60)
+# «Повідомити, коли з'явиться»: щоб через форму не розсилали листи чужим людям.
+stock_alerts = RateLimiter(limit=20, window=10 * 60)
 # Перевірка рахунку в банку на прохання сторінки замовлення: не частіше ніж раз на 10 секунд на рахунок.
 bank_check = RateLimiter(limit=1, window=10)

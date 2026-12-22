@@ -13,6 +13,7 @@ from email.message import EmailMessage
 from app.config import settings
 from app.models import Order
 from app.notifications import money
+from app.services.alerts import BackInStock
 
 log = logging.getLogger(__name__)
 
@@ -36,12 +37,12 @@ def deliver(msg: EmailMessage) -> None:
 def send(to: str, subject: str, text: str) -> bool:
     if not (settings.smtp_host and to):
         return False
-    msg = EmailMessage()
-    msg["From"] = settings.smtp_from or settings.smtp_user
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.set_content(text)
     try:
+        msg = EmailMessage()
+        msg["From"] = settings.smtp_from or settings.smtp_user
+        msg["To"] = to
+        msg["Subject"] = " ".join(subject.split())  # у назві товару міг бути перенос рядка
+        msg.set_content(text)
         deliver(msg)
         return True
     except Exception:  # noqa: BLE001 — будь-який збій пошти лише в журнал
@@ -145,6 +146,19 @@ def cancelled_text(order: Order) -> str:
         f"Замовлення №{order.number} скасовано.\n{reason}\n\n"
         f"Замовлення: {_order_url(order)}\n" + _signature()
     )
+
+
+def back_in_stock_text(item: BackInStock) -> str:
+    url = f"{settings.site_url.rstrip('/')}/product/{item.slug}?variant={item.variant_id}"
+    return (
+        f"Вітаємо!\n\n{item.name} — знову в наявності.\n\nКупити: {url}\n\n"
+        "Ви просили повідомити про цей товар. Це одноразовий лист, інших не буде.\n" + _signature()
+    )
+
+
+async def back_in_stock(item: BackInStock) -> bool:
+    subject = f"{item.name}: знову в наявності — {settings.shop_name}"
+    return await asyncio.to_thread(send, item.email, subject, back_in_stock_text(item))
 
 
 async def _to_customer(order: Order, what: str, text: str) -> bool:

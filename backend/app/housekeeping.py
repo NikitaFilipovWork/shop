@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app import mail
 from app.config import settings
-from app.services import payments
+from app.services import alerts, payments
 from app.services.after_payment import announce
 from app.services.orders import cancel_stale_orders, orders_to_remind
 
@@ -67,11 +67,22 @@ async def _remind(session_maker) -> int:
     return len(forgotten)
 
 
+async def _back_in_stock(session_maker) -> int:
+    if not settings.smtp_host or kyiv_now().hour not in MAIL_HOURS:
+        return 0
+    async with session_maker() as session:
+        ready = await alerts.take_ready(session)
+    for item in ready:
+        await mail.back_in_stock(item)
+    return len(ready)
+
+
 async def run_once(session_maker) -> int:
     """Повертає, скільки замовлень скасовано."""
     await _step("Знайдено оплат без вебхука", reconcile_payments(session_maker))
     cancelled = await _step("Скасовано неоплачених замовлень", _cancel(session_maker))
     await _step("Нагадувань про оплату", _remind(session_maker))
+    await _step("Листів «знову в наявності»", _back_in_stock(session_maker))
     return cancelled
 
 

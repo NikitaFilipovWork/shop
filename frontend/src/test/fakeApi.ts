@@ -104,7 +104,7 @@ export function installFakeApi(overrides: Handler = () => undefined) {
     requests.push(req)
     const custom = overrides(url, req)
     const respond = (body: unknown, status = 200) =>
-      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+      new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     if (custom) return respond(custom.body, custom.status)
 
     const path = url.pathname

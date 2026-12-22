@@ -24,7 +24,7 @@ from wtforms import SelectField
 from app import dashboard, mail, media, notifications, photos, ratelimit, telegram
 from app.config import Settings, settings
 from app.db import SessionLocal
-from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
+from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, StockAlert, Variant
 from app.models.orders import ORDER_STATUS_LABELS, status_label
 from app.models.payments import PAYMENT_STATUS_LABELS
 from app.services import stock
@@ -497,6 +497,29 @@ class PaymentAdmin(ModelView, model=Payment):
     }
 
 
+class StockAlertAdmin(ModelView, model=StockAlert):
+    """Хто просив повідомити про товар. Листи надсилаються самі, коли залишок стане більшим за нуль."""
+
+    name = "Чекає на товар"
+    name_plural = "Чекають на товар"
+    icon = "fa-solid fa-bell"
+    can_create = False
+    can_edit = False
+    can_view_details = False
+    page_size = 50
+    column_list = [StockAlert.variant, StockAlert.email, StockAlert.created_at]
+    column_searchable_list = [StockAlert.email]
+    column_default_sort = [(StockAlert.id, True)]
+    column_formatters = {
+        StockAlert.variant: lambda m, _a: f"{m.variant.product.name} — {m.variant}",
+        StockAlert.created_at: _kyiv_time,
+    }
+    column_labels = {StockAlert.variant: "Товар", StockAlert.email: "Email", StockAlert.created_at: "Коли попросили"}
+
+    def list_query(self, request: Request):
+        return super().list_query(request).options(selectinload(StockAlert.variant).selectinload(Variant.product))
+
+
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 # Перевірений файл повертаємо у формі, щоб «Застосувати» працювало без повторного вибору.
 MAX_EMBED_BYTES = 5 * 1024 * 1024
@@ -777,7 +800,7 @@ def setup_admin(app) -> Admin:
         templates_dir=str(Path(__file__).parent / "templates"),
     )
     admin.add_view(HomeView)
-    for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
+    for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin, StockAlertAdmin):
         admin.add_view(view)
     admin.add_view(StockImportView)
     admin.add_view(VivatPhotosView)

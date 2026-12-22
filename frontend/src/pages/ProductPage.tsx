@@ -6,6 +6,7 @@ import { ApiError, useApi, type ProductDetail, type ProductListItem, type Varian
 import { useCart } from '../cart/CartContext'
 import { Benefits } from '../components/Benefits'
 import { Gallery } from '../components/Gallery'
+import { NotifyForm } from '../components/NotifyForm'
 import { Price } from '../components/Price'
 import { ProductGrid } from '../components/ProductCard'
 import { StockLabel } from '../components/StockLabel'
@@ -138,6 +139,8 @@ function ProductView({ product }: { product: ProductDetail }) {
               <button type="button" className="btn btn-buy" onClick={buy}>
                 Купити
               </button>
+            ) : product.notify_available ? (
+              <NotifyForm key={variant.id} variantId={variant.id} />
             ) : (
               <p className="muted">Цього варіанта зараз немає. Оберіть інший колір або зазирніть пізніше.</p>
             )}

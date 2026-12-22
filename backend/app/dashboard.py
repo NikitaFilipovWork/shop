@@ -9,7 +9,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models import Order, OrderItem, OrderStatus, Payment, Product, Variant
+from app.models import Order, OrderItem, OrderStatus, Payment, Product, StockAlert, Variant
 from app.services.stock import HELD
 
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -58,6 +58,15 @@ class Sold:
 
 
 @dataclass
+class Waiting:
+    """Скільки покупців просили повідомити про товар."""
+
+    name: str
+    label: str
+    people: int
+
+
+@dataclass
 class Check:
     name: str
     ok: bool
@@ -70,6 +79,7 @@ class Dashboard:
     todo: list[Todo]
     top: list[Sold] = field(default_factory=list)
     restock: list[Sold] = field(default_factory=list)
+    waiting: list[Waiting] = field(default_factory=list)
 
 
 async def _sales(session: AsyncSession, now: datetime) -> list[Sales]:
@@ -130,6 +140,20 @@ async def _sold(session: AsyncSession, now: datetime) -> list[Sold]:
     ]
 
 
+async def _waiting(session: AsyncSession) -> list[Waiting]:
+    people = func.count(StockAlert.id)
+    rows = await session.execute(
+        select(Product.name, Variant.color, Variant.size, people)
+        .select_from(StockAlert)
+        .join(Variant, Variant.id == StockAlert.variant_id)
+        .join(Product, Product.id == Variant.product_id)
+        .group_by(Variant.id, Product.name, Variant.color, Variant.size)
+        .order_by(people.desc(), Variant.id)
+        .limit(10)
+    )
+    return [Waiting(name, " / ".join(filter(None, (color, size))), count) for name, color, size, count in rows]
+
+
 async def collect(session: AsyncSession, now: datetime | None = None) -> Dashboard:
     now = now or datetime.now(UTC)
     sold = await _sold(session, now)
@@ -138,6 +162,7 @@ async def collect(session: AsyncSession, now: datetime | None = None) -> Dashboa
         todo=await _todo(session),
         top=sold[:5],
         restock=[s for s in sold if s.stock * SALES_DAYS < s.sold * RESTOCK_DAYS][:10],
+        waiting=await _waiting(session),
     )
 
 

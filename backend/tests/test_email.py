@@ -213,3 +213,12 @@ async def test_tracking_added_after_status_still_sends_email(admin_client, sessi
     await admin_client.post(url, data={"status": "completed", "np_ttn": "20450012345678"})
     [msg] = outbox
     assert "20450012345678" in msg.get_content()
+
+
+def test_line_break_in_product_name_does_not_lose_email(monkeypatch):
+    sent = []
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(mail, "deliver", lambda msg: sent.append(msg))
+    assert mail.send("a@example.com", "Рюкзак\nKite: в наявності", "Текст") is True
+    assert sent[0]["Subject"] == "Рюкзак Kite: в наявності"
+    assert mail.send("a@example.com\nBcc: x@example.com", "Тема", "Текст") is False

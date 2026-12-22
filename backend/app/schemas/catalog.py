@@ -84,6 +84,7 @@ class ProductDetail(BaseModel):
     category: CategoryRef | None
     variants: list[VariantOut]
     images: list[ImageOut]
+    notify_available: bool = False  # чи можемо надіслати лист «знову в наявності»
 
 
 class VariantBrief(BaseModel):

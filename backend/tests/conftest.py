@@ -120,4 +120,5 @@ def _reset_rate_limits():
     ratelimit.admin_login.reset()
     ratelimit.orders.reset()
     ratelimit.bank_check.reset()
+    ratelimit.stock_alerts.reset()
     yield

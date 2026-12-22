@@ -64,6 +64,21 @@
   </div>
 </div>
 
+{% if data.waiting %}
+<div class="col-lg-6">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Покупці чекають, коли з'явиться</h3>
+      <a class="ms-auto" href="{{ url_for('admin:list', identity='stock-alert') }}">Усі</a>
+    </div>
+    <table class="table card-table">
+      <thead><tr><th>Товар</th><th>Чекають, осіб</th></tr></thead>
+      <tbody>{% for r in data.waiting %}<tr><td>{{ name(r) }}</td><td>{{ r.people }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 {% if data.top %}
 <div class="col-lg-6">
   <div class="card">

@@ -5,6 +5,7 @@
 """
 
 from app.db import Base
+from app.models.alerts import StockAlert
 from app.models.catalog import Category, Product, ProductImage, Variant
 from app.models.orders import DeliveryMethod, Order, OrderItem, OrderStatus
 from app.models.payments import Payment
@@ -19,5 +20,6 @@ __all__ = [
     "Payment",
     "Product",
     "ProductImage",
+    "StockAlert",
     "Variant",
 ]
