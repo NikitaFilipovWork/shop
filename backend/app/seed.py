@@ -1,18 +1,22 @@
 """Тестовые товары для разработки, пока каталог не загружен из Торгсофта.
 
 Запуск (из папки backend):
-    uv run python -m app.seed
+    uv run python -m app.seed           # добавить пробные товары
+    uv run python -m app.seed --clean   # убрать их (так стартует магазин в Docker)
 
 Повторный запуск ничего не дублирует: существующие категории и товары
 (по slug) пропускаются. Названия и цены — примеры, не реальные данные магазина.
 """
 
 import asyncio
+import sys
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app import media
 from app.db import SessionLocal
 from app.models import Category, Product, Variant
 
@@ -115,8 +119,41 @@ async def seed(session: AsyncSession) -> None:
     await session.commit()
 
 
+async def ensure_categories(session: AsyncSession) -> None:
+    """Базові категорії для нового магазину: за ними імпорт розкладає товари. Є хоч одна своя — не втручаємось."""
+    if await session.scalar(select(Category.id).limit(1)) is None:
+        session.add_all(Category(name=name, slug=slug, sort_order=i) for i, (name, slug) in enumerate(CATEGORIES))
+        await session.commit()
+
+
+async def remove_samples(session: AsyncSession) -> int:
+    """Прибрати пробні товари. Товар з артикулом, штрихкодом чи кодом Торгсофту — справжній, лишаємо."""
+    names = {slug: name for _, slug, name, *_ in PRODUCTS}
+    found = await session.scalars(
+        select(Product)
+        .where(Product.slug.in_(names), Product.torgsoft_model_id.is_(None))
+        .options(selectinload(Product.variants), selectinload(Product.images))
+    )
+    samples = [
+        p for p in found
+        if p.name == names[p.slug] and not any(v.sku or v.barcode or v.torgsoft_id is not None for v in p.variants)
+    ]
+    urls = [image.url for p in samples for image in p.images]
+    for p in samples:
+        await session.delete(p)
+    await session.commit()
+    for url in urls:
+        media.delete_image(url)
+    return len(samples)
+
+
 async def main() -> None:
     async with SessionLocal() as session:
+        if "--clean" in sys.argv:
+            await ensure_categories(session)
+            if removed := await remove_samples(session):
+                print(f"Пробні товари прибрано: {removed}.")
+            return
         await seed(session)
     print(f"Готово: {len(CATEGORIES)} категорій, {len(PRODUCTS)} товарів (наявні пропущено).")
 

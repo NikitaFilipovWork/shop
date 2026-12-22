@@ -126,6 +126,7 @@ class ProductAdmin(ModelView, model=Product):
     name = "Товар"
     name_plural = "Товари"
     icon = "fa-solid fa-bag-shopping"
+    list_template = "product_list.html"  # кнопка «Показати всі на сайті»
     column_list = [
         Product.id,
         Product.name,
@@ -709,6 +710,42 @@ class SetCategoryView(BaseView):
         return await self.templates.TemplateResponse(request, "set_category.html", ctx)
 
 
+class PublishAllView(BaseView):
+    """Однією кнопкою показати на сайті всі приховані товари (після імпорту вони приховані)."""
+
+    name = "Показати всі товари"
+    session_maker = SessionLocal
+
+    def is_visible(self, request: Request) -> bool:  # кнопка є у списку товарів і після імпорту
+        return False
+
+    @expose("/publish-all", methods=["GET", "POST"])
+    async def publish_all(self, request: Request):
+        done = None
+        async with self.session_maker() as session:
+            if request.method == "POST":
+                result = await session.execute(
+                    update(Product).where(Product.is_published.is_(False)).values(is_published=True)
+                )
+                await session.commit()
+                done = _count_label(result.rowcount)
+
+            async def count(*conditions) -> int:
+                return await session.scalar(select(func.count()).select_from(Product).where(*conditions)) or 0
+
+            hidden = await count(Product.is_published.is_(False))
+            ctx = {
+                "done": done,
+                "hidden": hidden,
+                "hidden_label": _count_label(hidden),
+                "no_category": await count(Product.category_id.is_(None)),
+                "no_photo": await count(~Product.images.any()),
+                "no_stock": await count(~Product.variants.any(Variant.stock > 0)),
+                "products_url": str(request.url_for("admin:list", identity="product")),
+            }
+        return await self.templates.TemplateResponse(request, "publish_all.html", ctx)
+
+
 def _count_label(n: int) -> str:
     if n % 10 == 1 and n % 100 != 11:
         word = "товар"
@@ -804,4 +841,5 @@ def setup_admin(app) -> Admin:
     admin.add_view(VivatPhotosView)
     admin.add_view(ProductPhotosView)
     admin.add_view(SetCategoryView)
+    admin.add_view(PublishAllView)
     return admin

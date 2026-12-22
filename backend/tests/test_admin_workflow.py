@@ -296,3 +296,34 @@ async def test_mark_orders_as_entered_in_torgsoft(admin_client, session, make_pr
 
     await admin_client.post(f"/admin/order/action/torgsoft-undo?pks={order_id}")
     assert await flag() is False
+
+
+async def test_publish_all_hidden_products_at_once(admin_client, session, make_category, make_product):
+    """Після імпорту: одна кнопка показує на сайті всі приховані товари, без галочок."""
+    cat = await make_category("Пенали", "penaly")
+    await make_product("Пенал", slug="a", is_published=False, category=cat)
+    await make_product("Без категорії", slug="b", is_published=False)
+    await make_product("Вже на сайті", slug="c", category=cat)
+    await login(admin_client)
+
+    listing = await admin_client.get("/admin/product/list")
+    assert "Показати всі на сайті" in listing.text and "/admin/publish-all" in listing.text
+
+    page = await admin_client.get("/admin/publish-all")  # перегляд нічого не змінює
+    assert "2 товари" in page.text
+    assert (await products(session))["a"].is_published is False
+
+    done = await admin_client.post("/admin/publish-all")
+    assert done.status_code == 200
+    assert "Готово" in done.text and "2 товари" in done.text
+    assert "Без категорії: 1" in done.text  # їх видно в пошуку, але не в меню
+    session.expire_all()
+    assert all(p.is_published for p in (await products(session)).values())
+
+    assert "Усі товари вже на сайті" in (await admin_client.get("/admin/publish-all")).text
+
+
+async def test_publish_all_needs_login(admin_client, session, make_product):
+    await make_product("Пенал", slug="a", is_published=False)
+    await admin_client.post("/admin/publish-all")
+    assert (await products(session))["a"].is_published is False

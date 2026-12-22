@@ -1,0 +1,32 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Показати всі товари на сайті</h3></div>
+    <div class="card-body">
+      {% if done is not none %}
+      <div class="alert alert-success">Готово: на сайт додано {{ done }}.</div>
+      {% elif hidden %}
+      <p>Зараз приховано: <b>{{ hidden_label }}</b>. Після натискання їх одразу побачать покупці.
+        Сховати зайве можна потім: Товари → галочки → «Дії» → «Сховати з сайту».</p>
+      {% else %}
+      <p>Усі товари вже на сайті.</p>
+      {% endif %}
+      {% if no_category or no_photo or no_stock %}
+      <p class="mb-1">{% if done is not none %}Варто доробити{% else %}Зверніть увагу{% endif %}:</p>
+      <ul>
+        {% if no_category %}<li><a href="{{ products_url }}?category=none">Без категорії: {{ no_category }}</a> — їх видно в каталозі й пошуку, але не в розділах меню</li>{% endif %}
+        {% if no_photo %}<li><a href="{{ products_url }}?photos=none">Без фото: {{ no_photo }}</a></li>{% endif %}
+        {% if no_stock %}<li><a href="{{ products_url }}?stock=out">Немає в наявності: {{ no_stock }}</a> — будуть у кінці каталогу, купити їх не можна</li>{% endif %}
+      </ul>
+      {% endif %}
+      {% if hidden %}
+      <form method="post" action="{{ url_for('admin:view-publish_all') }}" class="d-inline">
+        <button class="btn btn-success" type="submit">Показати всі на сайті</button>
+      </form>
+      {% endif %}
+      <a class="btn" href="{{ products_url }}">До списку товарів</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

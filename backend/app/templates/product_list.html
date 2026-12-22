@@ -1,0 +1,7 @@
+{% extends "sqladmin/list.html" %}
+{% block model_menu_bar %}
+<div class="ms-3 d-inline-block">
+  <a href="{{ url_for('admin:view-publish_all') }}" class="btn btn-success">Показати всі на сайті</a>
+</div>
+{{ super() }}
+{% endblock %}
