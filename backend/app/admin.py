@@ -39,8 +39,9 @@ class AdminAuth(AuthenticationBackend):
         password = str(form.get("password", ""))
         if not settings.admin_password:
             return False
-        ok_user = secrets.compare_digest(username, settings.admin_username)
-        ok_pass = secrets.compare_digest(password, settings.admin_password)
+        # Порівнюємо байти: рядки з кирилицею (забули перемкнути розкладку) compare_digest не приймає.
+        ok_user = secrets.compare_digest(username.encode(), settings.admin_username.encode())
+        ok_pass = secrets.compare_digest(password.encode(), settings.admin_password.encode())
         if ok_user and ok_pass:
             request.session.update({"admin": username})
             return True

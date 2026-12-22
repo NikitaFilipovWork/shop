@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.config import Settings, production_problems
+from app.config import Settings, production_problems, settings
 from app.ratelimit import RateLimiter
 from tests.test_admin import admin_client, login  # noqa: F401
 from tests.test_orders import kite, order_payload  # noqa: F401
@@ -77,3 +77,13 @@ async def test_session_cookie_secure_in_production():
 
     assert session_cookie_options(Settings(**GOOD))["https_only"] is True
     assert session_cookie_options(Settings(environment="dev"))["https_only"] is False
+
+
+async def test_admin_login_with_cyrillic_does_not_crash(admin_client, monkeypatch):
+    """Менеджер забув перемкнути розкладку: це «невірний пароль», а не помилка сервера."""
+    r = await login(admin_client, password="фвьшт")
+    assert r.status_code == 400
+
+    monkeypatch.setattr(settings, "admin_password", "Дуже-Довгий-Пароль-1")
+    r = await login(admin_client, password="Дуже-Довгий-Пароль-1")
+    assert r.status_code == 302
