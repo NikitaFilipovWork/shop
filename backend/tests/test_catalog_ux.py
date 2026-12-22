@@ -253,3 +253,20 @@ async def test_empty_categories_are_hidden_from_menu(client, make_category, make
     assert [c["slug"] for c in (await client.get("/api/categories")).json()] == ["bags", "school"]
     sitemap = (await client.get("/sitemap.xml")).text
     assert "/catalog/school<" in sitemap and "/catalog/empty<" not in sitemap
+
+
+async def test_color_circle_by_name(client, make_product):
+    """У файлі Торгсофту лише назва кольору — кружечок фарбуємо за назвою; вписаний вручну код важливіший."""
+    await make_product("Пенал", slug="pen", variants=[
+        {"price": 1, "stock": 1, "color": "Темно-синій"},
+        {"price": 1, "stock": 1, "color": "рожева"},
+        {"price": 1, "stock": 1, "color": "Чорний", "color_hex": "#111111"},
+        {"price": 1, "stock": 1, "color": "Асорті"},
+    ])
+    colors = {c["name"]: c["hex"] for c in (await client.get("/api/products")).json()["items"][0]["colors"]}
+    assert colors["Темно-синій"] == "#1F2A5C" and colors["рожева"] == "#E86A92"
+    assert colors["Чорний"] == "#111111" and colors["Асорті"] is None
+    detail = (await client.get("/api/products/pen")).json()["variants"]
+    assert [v["color_hex"] for v in detail] == ["#1F2A5C", "#E86A92", "#111111", None]
+    facets = (await client.get("/api/products/filters")).json()["colors"]
+    assert {c["name"]: c["hex"] for c in facets} == colors

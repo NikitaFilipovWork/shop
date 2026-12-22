@@ -319,32 +319,200 @@ a:hover {
 .header__nav {
   border-top: 1px solid var(--deep-chip);
 }
+.header__nav {
+  position: relative;
+}
 .header__nav-row {
   display: flex;
-  gap: 4px 24px;
+  align-items: center;
+  gap: 24px;
   font-size: 14px;
+}
+.header__menu {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--deep-chip);
+  color: #fff;
+  font: 600 14px var(--font);
+  cursor: pointer;
+}
+.header__menu:hover,
+.header__menu[aria-expanded='true'] {
+  background: #363a58;
+}
+/* Розділи завжди в один рядок: що не вмістилося — гортається, а повний список — у «Усі категорії». */
+.header__nav-links {
+  display: flex;
+  gap: 24px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
-/* Категорій може бути багато (групи з Vivat): на комп'ютері — у кілька рядків, на телефоні — гортаються */
-@media (min-width: 900px) {
-  .header__nav-row {
-    flex-wrap: wrap;
-    overflow-x: visible;
-  }
-}
-.header__nav a {
+.header__nav-links a {
   color: #fff;
   padding: 12px 0;
   white-space: nowrap;
   border-bottom: 2px solid transparent;
 }
-.header__nav a.active {
+.header__nav-links a.active {
   font-weight: 600;
   border-bottom-color: var(--accent);
 }
-.header__nav a:hover {
+.header__nav-links a:hover {
   color: var(--deep-muted);
+}
+.mega {
+  position: absolute;
+  z-index: 25;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 24px 0;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--deep);
+  box-shadow: 0 16px 32px rgb(22 24 43 / 0.18);
+}
+.header .mega :focus-visible {
+  outline-color: var(--deep);
+}
+.mega__grid {
+  /* Газетні колонки: довгий розділ не лишає під собою порожнечі. */
+  columns: 220px;
+  column-gap: 32px;
+}
+.mega__col {
+  display: flex;
+  flex-direction: column;
+  break-inside: avoid;
+  margin-bottom: 20px;
+}
+.mega a {
+  padding: 6px 0;
+}
+.mega__title {
+  font-weight: 700;
+}
+.header__fav {
+  margin-left: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--deep-chip);
+  color: #fff;
+}
+.header__fav:hover {
+  color: #fff;
+  background: #363a58;
+}
+.header__fav-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--deep);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.header__fav + .header__cart {
+  margin-left: 0;
+}
+@media (min-width: 900px) {
+  .header__fav {
+    margin-left: 0;
+  }
+}
+.fav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.fav:hover,
+.fav--on {
+  color: var(--sale);
+}
+.fav--card {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+}
+.card {
+  position: relative;
+}
+.product__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.buy-row {
+  display: flex;
+  gap: 12px;
+}
+.buy-row .btn-buy {
+  flex: 1;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 8px 14px;
+  border: 1px solid var(--field);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--deep);
+  font: 14px var(--font);
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--deep);
+}
+.chip--on {
+  border-color: var(--deep);
+  font-weight: 600;
+}
+.pager__num {
+  min-width: 40px;
+  padding: 8px;
+  border-radius: 10px;
+  text-align: center;
+}
+.pager__num:hover {
+  background: var(--line);
+}
+.pager__num[aria-current='page'] {
+  background: var(--deep);
+  color: #fff;
+}
+.is-loading {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.15s;
 }
 
 /* ---------- Розкладка ---------- */
@@ -471,6 +639,8 @@ a:hover {
 }
 /* Головна дія — покупка: помаранчевий фон, темний текст */
 .btn-buy {
+  border: 0;
+  cursor: pointer;
   background: var(--accent);
   color: var(--deep);
 }
@@ -932,6 +1102,7 @@ a:hover {
 .video {
   display: block;
   width: 100%;
+  max-width: 720px;
   aspect-ratio: 16 / 9;
   margin-top: 12px;
   border: 0;
@@ -1488,4 +1659,21 @@ a:hover {
 }
 .combo__list--note {
   padding: 12px 14px;
+}
+.specs {
+  margin-top: 8px;
+}
+.product__info > section {
+  margin-top: 12px;
+}
+/* На телефоні плашки гортаються в один рядок: інакше товари починаються аж на другому екрані. */
+@media (max-width: 899px) {
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chip {
+    flex: none;
+  }
 }

@@ -64,7 +64,7 @@ CATEGORY_HINTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
 
 async def _guess_category(session: AsyncSession, name: str, cache: dict) -> int | None:
     if "categories" not in cache:
-        cache["categories"] = [(c.id, c.name.casefold()) for c in await session.scalars(select(Category))]
+        cache["categories"] = [(c.id, c.name.casefold()) for c in await session.scalars(select(Category).order_by(Category.sort_order, Category.id))]
     words = name.casefold().replace("-", " ").split()
     for word_starts, category_starts in CATEGORY_HINTS:
         if any(w.startswith(word_starts) for w in words):

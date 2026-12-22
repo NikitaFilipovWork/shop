@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import media
+from app import media, photos
 from app.db import SessionLocal
 from app.models import Category, Product, Variant
 
@@ -153,6 +153,8 @@ async def main() -> None:
             await ensure_categories(session)
             if removed := await remove_samples(session):
                 print(f"Пробні товари прибрано: {removed}.")
+            if fixed := await photos.clean_saved(session):
+                print(f"Виправлено дані з Vivat у товарах: {fixed}.")
             return
         await seed(session)
     print(f"Готово: {len(CATEGORIES)} категорій, {len(PRODUCTS)} товарів (наявні пропущено).")

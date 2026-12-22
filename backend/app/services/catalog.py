@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app import media, search
+from app.colors import color_hex
 from app.config import settings
 from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.catalog import (
@@ -197,7 +198,7 @@ def _to_list_item(p: Product) -> ProductListItem:
     colors: dict[str, ColorOut] = {}
     for v in p.variants:
         if v.color and v.color not in colors:
-            colors[v.color] = ColorOut(name=v.color, hex=v.color_hex)
+            colors[v.color] = ColorOut(name=v.color, hex=color_hex(v.color, v.color_hex))
     return ProductListItem(
         id=p.id,
         slug=p.slug,
@@ -217,8 +218,11 @@ def _to_list_item(p: Product) -> ProductListItem:
     )
 
 
-async def product_facets(session: AsyncSession, category: str | None) -> Facets:
-    product_ids = (await _in_category(session, _published(), category)).with_only_columns(Product.id).subquery()
+async def product_facets(session: AsyncSession, category: str | None, q: str | None = None) -> Facets:
+    stmt = await _in_category(session, _published(), category)
+    if q:  # фільтри стосуються знайденого, а не всього магазину
+        stmt = _search(stmt, q)
+    product_ids = stmt.with_only_columns(Product.id).subquery()
 
     brands = await session.scalars(
         select(Product.brand)
@@ -237,7 +241,7 @@ async def product_facets(session: AsyncSession, category: str | None) -> Facets:
 
     return Facets(
         brands=list(brands),
-        colors=[ColorOut(name=name, hex=hex_) for name, hex_ in color_rows],
+        colors=[ColorOut(name=name, hex=color_hex(name, hex_)) for name, hex_ in color_rows],
         min_price=min_price,
         max_price=max_price,
     )
@@ -263,7 +267,7 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
                 id=v.id,
                 sku=v.sku,
                 color=v.color,
-                color_hex=v.color_hex,
+                color_hex=color_hex(v.color, v.color_hex),
                 size=v.size,
                 price=v.price,
                 old_price=v.old_price,
@@ -312,18 +316,56 @@ async def variants_brief(session: AsyncSession, ids: list[int]) -> list[VariantB
 
 
 async def related_products(session: AsyncSession, slug: str, limit: int = 8) -> list[ProductListItem] | None:
-    """Схожі товари: та сама категорія, лише в наявності. None — товару немає."""
+    """Схожі товари в наявності: спершу та сама категорія, далі — сусідні групи розділу. None — товару немає."""
     product = await session.scalar(_published().where(Product.slug == slug))
     if product is None:
         return None
     if product.category_id is None:
         return []
+    top = await session.get(Category, product.category_id)
+    for _ in range(5):  # до великого розділу; межа — від випадкового кола
+        if top.parent_id is None:
+            break
+        top = await session.get(Category, top.parent_id)
     totals = _variant_totals()
     stmt = (
         _published()
         .join(totals, totals.c.product_id == Product.id)
-        .where(Product.category_id == product.category_id, Product.id != product.id, totals.c.total_stock > 0)
-        .order_by(Product.is_featured.desc(), Product.id.desc())
+        .where(Product.category_id.in_(await _subtree(session, top.slug)), Product.id != product.id, totals.c.total_stock > 0)
+        .order_by(
+            case((Product.category_id == product.category_id, 0), else_=1),
+            Product.is_featured.desc(),
+            Product.id.desc(),
+        )
+        .limit(limit)
+        .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+    )
+    return [_to_list_item(p) for p in await session.scalars(stmt)]
+
+
+async def bought_together(session: AsyncSession, slug: str, limit: int = 4) -> list[ProductListItem] | None:
+    """«Разом купують»: товари з тих самих оплачених замовлень, найчастіші — першими. None — товару немає."""
+    product_id = await session.scalar(_published().where(Product.slug == slug).with_only_columns(Product.id))
+    if product_id is None:
+        return None
+    orders = (
+        select(OrderItem.order_id)
+        .join(Order, Order.id == OrderItem.order_id)
+        .join(Variant, Variant.id == OrderItem.variant_id)
+        .where(Variant.product_id == product_id, Order.status.in_(SOLD_STATUSES))
+    )
+    times = (
+        select(Variant.product_id.label("product_id"), func.count(OrderItem.order_id.distinct()).label("times"))
+        .join(OrderItem, OrderItem.variant_id == Variant.id)
+        .where(OrderItem.order_id.in_(orders), Variant.product_id != product_id)
+        .group_by(Variant.product_id)
+        .subquery()
+    )
+    stmt = (
+        _published()
+        .join(times, times.c.product_id == Product.id)
+        .where(Product.variants.any(Variant.stock > 0))
+        .order_by(times.c.times.desc(), Product.id.desc())
         .limit(limit)
         .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
     )

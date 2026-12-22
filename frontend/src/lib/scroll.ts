@@ -10,7 +10,9 @@ const positions = new Map<string, number>()
 export function useScrollMemory() {
   const location = useLocation()
   const navType = useNavigationType()
-  const lastPath = useRef(location.pathname)
+  // Інша сторінка каталогу (?page=2) — теж нова сторінка.
+  const place = `${location.pathname}#${new URLSearchParams(location.search).get('page') ?? 1}`
+  const lastPlace = useRef(place)
   const key = location.key
 
   useEffect(() => {
@@ -26,8 +28,8 @@ export function useScrollMemory() {
   }, [key])
 
   useEffect(() => {
-    const samePage = lastPath.current === location.pathname
-    lastPath.current = location.pathname
+    const samePage = lastPlace.current === place
+    lastPlace.current = place
     if (navType !== 'POP') {
       if (!samePage) window.scrollTo(0, 0)
       return
@@ -44,5 +46,5 @@ export function useScrollMemory() {
     }
     restore()
     return () => clearTimeout(timer)
-  }, [key, location.pathname, navType])
+  }, [key, place, navType])
 }

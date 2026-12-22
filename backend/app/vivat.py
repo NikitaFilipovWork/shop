@@ -25,6 +25,10 @@ _FULL_IMAGE = re.compile(r'href="(/images/800x800/[^"]+\.(?:jpe?g|png|webp))"', 
 # Рядки «назва: значення» — і в шапці товару, і в характеристиках.
 _INFO_ROW = re.compile(r'<div class="col">([^<]*)</div>\s*<div class="col">(.*?)</div>', re.DOTALL)
 _BRAND_LOGO = re.compile(r"/logo_([^/\"]+)\.\w+\"", re.IGNORECASE)
+# Сіра буква «V» — заставка Vivat замість фото, якого немає.
+_PLACEHOLDER = "/clip_800_800."
+# Позначки для своїх («Хіт продаж», «Колекція 2026») — покупцю їх не показуємо.
+HIDDEN_SPECS = {"статус"}
 _VIDEO = re.compile(r'href="https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([\w-]{11})')
 
 
@@ -68,7 +72,7 @@ def parse_images(page: str, base: str) -> list[str]:
     urls: list[str] = []
     for path in _FULL_IMAGE.findall(page):
         url = base + html.unescape(path)
-        if url not in urls:
+        if url not in urls and _PLACEHOLDER not in url:
             urls.append(url)
     return urls
 
@@ -81,6 +85,11 @@ def _rows(fragment: str) -> list[tuple[str, str]]:
     return [(_text(name).rstrip(":").strip(), value) for name, value in _INFO_ROW.findall(fragment)]
 
 
+def clean_name(name: str) -> str:
+    """Зірочка на початку назви — теж службова позначка Vivat."""
+    return name.lstrip("* ")
+
+
 def parse_product(page: str, url: str) -> VivatProduct:
     head, _, rest = page.partition('id="menu_properties"')
     specs_block = rest.partition('id="menu3"')[0]  # далі — сертифікати
@@ -89,10 +98,10 @@ def parse_product(page: str, url: str) -> VivatProduct:
     video = _VIDEO.search(page)
     return VivatProduct(
         url=url,
-        name=_text(info.get("Найменування товару", "")) or None,
+        name=clean_name(_text(info.get("Найменування товару", ""))) or None,
         brand=(html.unescape(logo.group(1)).replace("_", " ") if logo else None),
         group=_text(info.get("Товарна група", "")) or None,
-        specs=[{"name": n, "value": _text(v)} for n, v in _rows(specs_block) if n and _text(v)],
+        specs=[{"name": n, "value": _text(v)} for n, v in _rows(specs_block) if n and _text(v) and n.casefold() not in HIDDEN_SPECS],
         video_url=f"https://www.youtube.com/watch?v={video.group(1)}" if video else None,
         images=parse_images(page, settings.vivat_url),
     )

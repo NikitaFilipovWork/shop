@@ -7,6 +7,7 @@
 """
 
 import asyncio
+import hashlib
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app import media, vivat
+from app.categories import department_slug
 from app.models import Category, Product, ProductImage
 from app.text import slugify
 
@@ -52,7 +54,9 @@ async def _category_id(session: AsyncSession, group: str) -> int:
     taken, slug, n = {c.slug for c in categories}, base, 2
     while slug in taken:
         slug, n = f"{base}-{n}", n + 1
-    category = Category(name=group, slug=slug, sort_order=100)  # після основних категорій
+    # Дрібна група — у свій великий розділ; якщо такого немає, стає розділом сама (після основних).
+    department = next((c for c in categories if c.slug == department_slug(group) and c.parent_id is None), None)
+    category = Category(name=group, slug=slug, sort_order=100, parent_id=department.id if department else None)
     session.add(category)
     await session.flush()
     return category.id
@@ -112,9 +116,12 @@ async def fetch_vivat_photos(
                 found = True
                 await _fill_info(session, product, info)
                 urls = info.images[:MAX_PER_VARIANT] if need_photos else []
+                seen: set[str] = set()  # те саме фото буває на Vivat двічі під різними іменами
                 for content in await asyncio.gather(*(vivat.download(http, url) for url in urls)):
-                    if not content:
+                    digest = hashlib.sha256(content or b"").hexdigest()
+                    if not content or digest in seen:
                         continue
+                    seen.add(digest)
                     try:
                         local = await asyncio.to_thread(media.save_image, product.id, content)
                     except ValueError as e:  # одне пошкоджене фото не зупиняє решту
@@ -153,6 +160,37 @@ async def has_new(session: AsyncSession) -> bool:
     """Чи є товари, яких ще не шукали на Vivat."""
     query = select(Product.id).where(Product.vivat_info_at.is_(None)).limit(1)
     return await session.scalar(query) is not None
+
+
+# Заставка Vivat «V» після нашого стискання: раніше вона зберігалася як фото товару.
+PLACEHOLDER_SHA256 = "8b33a296c19c950bdc3032efebedbc3f1f19290e5a68735a3ed6fe1c3d03ee4a"
+
+
+async def clean_saved(session: AsyncSession) -> int:
+    """Прибрати з товарів, заповнених з Vivat, повтори фото, заставку й службові позначки. Повертає, скільки товарів виправлено."""
+    products = await session.scalars(
+        select(Product).where(Product.vivat_url.is_not(None)).options(selectinload(Product.images))
+    )
+    fixed, unwanted = 0, []
+    for p in products:
+        before = (p.name, p.specs, len(p.images))
+        p.name = vivat.clean_name(p.name) or p.name
+        p.specs = [s for s in p.specs if s["name"].casefold() not in vivat.HIDDEN_SPECS]
+        seen: set[tuple[int | None, str]] = set()
+        for image in list(p.images):
+            path = media._path(image.url)
+            if path is None or not path.is_file():
+                continue
+            key = (image.variant_id, hashlib.sha256(path.read_bytes()).hexdigest())
+            if key in seen or key[1] == PLACEHOLDER_SHA256:
+                p.images.remove(image)
+                unwanted.append(image.url)
+            seen.add(key)
+        fixed += before != (p.name, p.specs, len(p.images))
+    await session.commit()
+    for url in unwanted:
+        media.delete_image(url)
+    return fixed
 
 
 class PhotoJob:

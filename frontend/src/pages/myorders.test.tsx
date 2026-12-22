@@ -118,8 +118,9 @@ describe('підказки в пошуку', () => {
 
     await userEvent.type(box, 'м')
     await screen.findByRole('listbox', { name: 'Підказки' })
-    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}') // перша підказка — категорія «Термоси», далі товари
     expect(location()).toMatch(/^\/product\//)
+    expect(box).toHaveValue('') // перейшли до товару — недописаний запит більше не висить у полі
   })
 
   it('Enter без вибору — звичайний пошук у каталозі', async () => {

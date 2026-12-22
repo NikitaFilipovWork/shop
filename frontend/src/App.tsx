@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
+import { FavoritesPage } from './pages/FavoritesPage'
 import { HomePage } from './pages/HomePage'
 import { ProductPage } from './pages/ProductPage'
 import { CheckoutPage } from './pages/CheckoutPage'
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="order/:token" element={<OrderPage />} />
+        <Route path="favorites" element={<FavoritesPage />} />
         <Route path="orders" element={<MyOrdersPage />} />
         <Route path="delivery" element={<DeliveryPage />} />
         <Route path="returns" element={<ReturnsPage />} />

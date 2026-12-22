@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { RecentlyViewed } from '../components/RecentlyViewed'
 import { rememberViewed } from '../lib/viewed'
-import { ApiError, useApi, type ProductDetail, type ProductListItem, type Variant } from '../api'
+import { ApiError, useApi, useCategories, type ProductDetail, type ProductListItem, type Variant } from '../api'
 import { useCart } from '../cart/CartContext'
 import { Benefits } from '../components/Benefits'
+import { Crumbs } from '../components/Crumbs'
+import { FavoriteButton } from '../components/FavoriteButton'
+import { QtyInput } from '../components/QtyInput'
+import { parentsOf } from '../lib/categories'
 import { Gallery } from '../components/Gallery'
 import { NotifyForm } from '../components/NotifyForm'
 import { Price } from '../components/Price'
@@ -51,6 +55,8 @@ function ProductView({ product }: { product: ProductDetail }) {
   const fromUrl = product.variants.find((v) => String(v.id) === params.get('variant'))
   const [selectedId, setSelectedId] = useState((fromUrl ?? firstAvailable).id)
   const [added, setAdded] = useState(false)
+  const [qty, setQty] = useState(1)
+  const { data: categories } = useCategories()
   const variant = product.variants.find((v) => v.id === selectedId) ?? firstAvailable
   const name = variantNames(product.variants)
   const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
@@ -72,7 +78,7 @@ function ProductView({ product }: { product: ProductDetail }) {
         price: variant.price,
         image: image?.url ?? null,
         stock: variant.stock,
-        qty: 1,
+        qty,
       },
     })
     setAdded(true)
@@ -80,17 +86,7 @@ function ProductView({ product }: { product: ProductDetail }) {
 
   return (
     <div className="stack">
-      <nav aria-label="Навігаційний ланцюжок" className="crumbs">
-        <Link to="/">Головна</Link>
-        {product.category && (
-          <>
-            {' / '}
-            <Link to={`/catalog/${product.category.slug}`}>{product.category.name}</Link>
-          </>
-        )}
-        {' / '}
-        <span aria-current="page">{product.name}</span>
-      </nav>
+      <Crumbs path={product.category ? [...parentsOf(categories ?? [], product.category.slug), product.category] : []} current={product.name} />
 
       <div className="product">
         <Gallery
@@ -103,7 +99,10 @@ function ProductView({ product }: { product: ProductDetail }) {
 
         <div className="product__info panel">
           {product.brand && <p className="muted">{product.brand}</p>}
-          <h1>{product.name}</h1>
+          <div className="product__title">
+            <h1>{product.name}</h1>
+            <FavoriteButton id={product.id} name={product.name} />
+          </div>
           {variant.sku && <p className="muted small">Артикул: {variant.sku}</p>}
           <Price price={variant.price} oldPrice={variant.old_price} large />
 
@@ -121,6 +120,7 @@ function ProductView({ product }: { product: ProductDetail }) {
                       onChange={() => {
                         setSelectedId(v.id)
                         setAdded(false)
+                        setQty(1)
                         setParams({ variant: String(v.id) }, { replace: true })
                       }}
                     />
@@ -140,9 +140,12 @@ function ProductView({ product }: { product: ProductDetail }) {
                 В кошику
               </Link>
             ) : variant.in_stock ? (
-              <button type="button" className="btn btn-buy" onClick={buy}>
-                Купити
-              </button>
+              <div className="buy-row">
+                {variant.stock > 1 && <QtyInput value={qty} max={variant.stock} onChange={setQty} />}
+                <button type="button" className="btn btn-buy" onClick={buy}>
+                  Купити
+                </button>
+              </div>
             ) : product.notify_available ? (
               <NotifyForm key={variant.id} variantId={variant.id} />
             ) : (
@@ -185,7 +188,8 @@ function ProductView({ product }: { product: ProductDetail }) {
         </section>
       )}
       <Benefits />
-      <Related slug={product.slug} />
+      <Shelf path={`/api/products/${product.slug}/together`} title="Разом купують" />
+      <Shelf path={`/api/products/${product.slug}/related`} title="Схожі товари" />
       <RecentlyViewed exclude={product.id} />
       {buyHidden && variant.in_stock && (
         <section className="sticky-buy" aria-label="Швидка покупка">
@@ -235,12 +239,14 @@ function Specs({ product, variant }: { product: ProductDetail; variant: Variant 
   )
 }
 
-function Related({ slug }: { slug: string }) {
-  const { data } = useApi<ProductListItem[]>(`/api/products/${encodeURIComponent(slug)}/related`)
+/** Полиця з товарами; порожню не показуємо. */
+function Shelf({ path, title }: { path: string; title: string }) {
+  const id = useId()
+  const { data } = useApi<ProductListItem[]>(path)
   if (!data || data.length === 0) return null
   return (
-    <section className="stack stack--tight" aria-labelledby="related-title">
-      <h2 id="related-title">Схожі товари</h2>
+    <section className="stack stack--tight" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
       <ProductGrid items={data.slice(0, 4)} />
     </section>
   )
