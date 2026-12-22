@@ -21,5 +21,10 @@ COPY --from=site /app/dist /usr/share/nginx/html
 COPY frontend/nginx.conf /etc/nginx/shop.conf.template
 COPY deploy/render/start.sh /render-start.sh
 RUN sed -i 's/\r$//' start.sh /render-start.sh /etc/nginx/shop.conf.template
-RUN useradd --system --uid 1000 --home /app app
+# Усе працює від звичайного користувача: Render обмежує права root, і root не міг би стежити за бекендом.
+RUN useradd --system --uid 1000 --home /app app \
+    && sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+    && ln -sf /dev/stderr /var/log/nginx/error.log && ln -sf /dev/null /var/log/nginx/access.log \
+    && mkdir -p /app/media && chown -R app /app/media /etc/nginx/conf.d /var/lib/nginx /var/log/nginx
+USER app
 CMD ["bash", "/render-start.sh"]

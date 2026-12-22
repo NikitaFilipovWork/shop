@@ -10,11 +10,16 @@ docker network create smoke-net >/dev/null
 docker run -d --name smoke-db --network smoke-net -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=shop -e POSTGRES_DB=shop postgres:17 >/dev/null
 for _ in $(seq 30); do docker exec smoke-db pg_isready -h 127.0.0.1 -U shop >/dev/null 2>&1 && break; sleep 1; done
 docker run -d --name smoke-app --network smoke-net -p "127.0.0.1:$PORT:10000" --memory 512m --cpus "${SMOKE_CPUS:-1}" \
+  --cap-drop ALL --security-opt no-new-privileges \
   -e DATABASE_URL=postgresql://shop:shop@smoke-db:5432/shop -e RENDER_EXTERNAL_URL=https://shop-demo.example.com \
   -e SECRET_KEY=smoke-only-secret-smoke-only-secret-1234 -e ADMIN_PASSWORD=smoke-only-password \
   -e ENVIRONMENT=production -e DEMO=true -e MEDIA_IN_DB=true -e SEED="${SMOKE_SEED:-0}" shop-render >/dev/null
 START=$SECONDS
-for _ in $(seq 120); do curl -sf "http://127.0.0.1:$PORT/api/health/db" >/dev/null && break; sleep 1; done
+for _ in $(seq 120); do
+  curl -sf "http://127.0.0.1:$PORT/api/health/db" >/dev/null && break
+  [ "$(docker inspect -f "{{.State.Running}}" smoke-app)" = true ] || break
+  sleep 1
+done
 curl -sf "http://127.0.0.1:$PORT/api/health/db" >/dev/null || { docker logs smoke-app; exit 1; }
 echo "Стартував за $((SECONDS - START)) с"
 for path in catalog admin/login api/categories robots.txt; do curl -sf -o /dev/null "http://127.0.0.1:$PORT/$path" || { echo "Не відкрилось: $path"; docker logs smoke-app; exit 1; }; done
