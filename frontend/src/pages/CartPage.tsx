@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useCart } from '../cart/CartContext'
 import { useCartSync } from '../cart/useCartSync'
 import { ProductGlyph } from '../components/icons'
@@ -12,6 +12,8 @@ export function CartPage() {
   useTitle('Кошик')
   const { items, total, dispatch } = useCart()
   const { priceChanged } = useCartSync()
+  // Прийшли з «Повторити замовлення»: чогось уже немає.
+  const missing = (useLocation().state as { missing?: string[] } | null)?.missing ?? []
   const unavailable = items.filter((i) => !isAvailable(i))
 
   if (items.length === 0) {
@@ -32,6 +34,11 @@ export function CartPage() {
   return (
     <div className="stack">
       <h1>Кошик</h1>
+      {missing.length > 0 && (
+        <p className="notice" role="status">
+          Не додали, бо вже немає в наявності: {missing.join(', ')}.
+        </p>
+      )}
       {priceChanged.length > 0 && (
         <p className="notice" role="status">
           Ціна змінилася: {priceChanged.join(', ')}. У кошику вже актуальна ціна.

@@ -1,17 +1,28 @@
-"""Фонові справи сервера кожні 5 хвилин: звірка оплат із банком і скасування неоплаченого.
+"""Фонові справи сервера кожні 5 хвилин: звірка оплат із банком, скасування неоплаченого, нагадування.
 
 Порядок важливий: спершу дізнаємося про оплати, і лише потім скасовуємо замовлення.
 """
 
 import asyncio
 import logging
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
+from app import mail
+from app.config import settings
 from app.services import payments
 from app.services.after_payment import announce
-from app.services.orders import cancel_stale_orders
+from app.services.orders import cancel_stale_orders, orders_to_remind
 
 log = logging.getLogger(__name__)
 INTERVAL = 5 * 60
+KYIV = ZoneInfo("Europe/Kyiv")
+# Уночі листів не надсилаємо.
+MAIL_HOURS = range(9, 21)
+
+
+def kyiv_now() -> datetime:
+    return datetime.now(KYIV)
 
 
 async def reconcile_payments(session_maker) -> int:
@@ -40,13 +51,28 @@ async def _step(name: str, job) -> int:
 
 async def _cancel(session_maker) -> int:
     async with session_maker() as session:
-        return await cancel_stale_orders(session)
+        cancelled = await cancel_stale_orders(session)
+    for order in cancelled:
+        await mail.order_cancelled(order)
+    return len(cancelled)
+
+
+async def _remind(session_maker) -> int:
+    if not settings.smtp_host or kyiv_now().hour not in MAIL_HOURS:
+        return 0
+    async with session_maker() as session:
+        forgotten = await orders_to_remind(session)
+    for order in forgotten:
+        await mail.order_reminder(order)
+    return len(forgotten)
 
 
 async def run_once(session_maker) -> int:
     """Повертає, скільки замовлень скасовано."""
     await _step("Знайдено оплат без вебхука", reconcile_payments(session_maker))
-    return await _step("Скасовано неоплачених замовлень", _cancel(session_maker))
+    cancelled = await _step("Скасовано неоплачених замовлень", _cancel(session_maker))
+    await _step("Нагадувань про оплату", _remind(session_maker))
+    return cancelled
 
 
 async def loop(session_maker) -> None:

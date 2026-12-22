@@ -73,6 +73,7 @@ class OrderCreated(BaseModel):
 
 
 class OrderItemOut(BaseModel):
+    variant_id: int | None = None  # для «Повторити замовлення»; None — товар видалено
     product_name: str
     variant_label: str
     price: Money

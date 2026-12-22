@@ -2,18 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, getJson, type OrderView } from '../api'
 import { PAYMENT, SHOP } from '../config'
+import { useRepeatOrder } from '../cart/useRepeatOrder'
 import { formatPrice } from '../lib/format'
+import { isReadyForPickup, statusText, statusTitle } from '../lib/orderStatus'
 import { payOrder } from '../lib/payment'
 import { useTitle } from '../lib/useTitle'
-
-const STATUS: Record<string, string> = {
-  new: 'Очікує оплати',
-  paid: 'Оплачено',
-  processing: 'Комплектується',
-  shipped: 'Відправлено',
-  completed: 'Виконано',
-  cancelled: 'Скасовано',
-}
 
 /** Оплата не вдалася (failure, error) або рахунок monobank прострочено (expired). */
 const FAILED = new Set(['failure', 'error', 'expired'])
@@ -37,6 +30,7 @@ export function OrderPage() {
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState('')
   const [soldOut, setSoldOut] = useState<SoldOut[]>([])
+  const { repeat, busy: repeating, error: repeatError } = useRepeatOrder()
   useTitle(order ? `Замовлення №${order.number}` : 'Замовлення')
 
   const load = useCallback(
@@ -125,10 +119,10 @@ export function OrderPage() {
     <div className="stack order-page">
       <div className="panel stack stack--tight">
         <h1>
-          Замовлення №{order.number} {order.status === 'paid' ? 'оплачено' : 'прийнято'}
+          Замовлення №{order.number} {statusTitle(order)}
         </h1>
         <p>
-          Статус: <strong>{STATUS[order.status] ?? order.status}</strong>
+          Статус: <strong>{statusText(order)}</strong>
         </p>
         {order.ttn ? (
           <p className="notice notice--ok">
@@ -144,7 +138,17 @@ export function OrderPage() {
             — натисніть, щоб відстежити посилку.
           </p>
         ) : (
-          paid && <p className="notice notice--ok">Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом.</p>
+          paid && <p className="notice notice--ok">{paidNotice(order)}</p>
+        )}
+        {order.status === 'cancelled' && (
+          <p className="notice">
+            Замовлення скасовано. Якщо ви його вже оплатили або не просили скасовувати — зателефонуйте нам: {SHOP.phone}.
+          </p>
+        )}
+        {(paid || order.status === 'cancelled') && (
+          <button type="button" className="btn btn--ghost" onClick={() => repeat(order.items)} disabled={repeating}>
+            Повторити замовлення
+          </button>
         )}
         {waiting && (
           <p className="notice" role="status">
@@ -181,7 +185,15 @@ export function OrderPage() {
               ))}
             </ul>
             <p>Оформіть нове замовлення з тим, що є, або зателефонуйте нам: {SHOP.phone}.</p>
+            <button type="button" className="btn btn--ghost" onClick={() => repeat(order.items)} disabled={repeating}>
+              Зібрати кошик з того, що є
+            </button>
           </div>
+        )}
+        {repeatError && (
+          <p className="error" role="alert">
+            {repeatError}
+          </p>
         )}
         {payError && (
           <p className="error" role="alert">
@@ -222,10 +234,18 @@ export function OrderPage() {
   )
 }
 
+function paidNotice(order: OrderView): string {
+  if (isReadyForPickup(order)) return 'Замовлення зібрано — його можна забрати.'
+  if (order.status === 'completed') return 'Дякуємо за покупку!'
+  if (order.status === 'shipped') return 'Замовлення відправлено Новою Поштою.'
+  return "Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом."
+}
+
 /** Що далі — як у великих магазинах: покупець знає, чого чекати. */
 function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
-  if (order.status === 'cancelled') return null
+  if (order.status === 'cancelled' || order.status === 'completed') return null
   const pickup = order.delivery.method === 'pickup'
+  const sent = order.status === 'shipped' // відправлено або чекає на видачу
   return (
     <section className="panel stack stack--tight" aria-labelledby="next-title">
       <h2 id="next-title">Що далі</h2>
@@ -238,15 +258,15 @@ function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
         )}
         {pickup ? (
           <>
-            <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>
+            {!sent && <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>}
             <li>
               Заберіть його за адресою: {SHOP.pickupAddress}, {SHOP.hours}. Назвіть номер замовлення №{order.number}.
             </li>
           </>
         ) : (
           <>
-            <li>Ми відправимо замовлення Новою Поштою {SHOP.shipping}.</li>
-            <li>Нова Пошта надішле SMS з номером накладної — за ним можна відстежувати посилку.</li>
+            {!sent && <li>Ми відправимо замовлення Новою Поштою {SHOP.shipping}.</li>}
+            {!order.ttn && <li>Нова Пошта надішле SMS з номером накладної — за ним можна відстежувати посилку.</li>}
             <li>Отримайте посилку у відділенні чи поштоматі з паспортом або кодом з застосунку.</li>
           </>
         )}

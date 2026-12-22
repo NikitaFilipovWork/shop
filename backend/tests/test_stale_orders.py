@@ -30,7 +30,7 @@ async def test_cancels_only_old_unpaid(session, monkeypatch):
     ])
     await session.commit()
 
-    assert await cancel_stale_orders(session) == 1
+    assert len(await cancel_stale_orders(session)) == 1
 
     session.expire_all()
     statuses = {o.number: (o.status, o.manager_note) for o in await session.scalars(select(Order))}
@@ -43,7 +43,7 @@ async def test_zero_days_disables(session, monkeypatch):
     monkeypatch.setattr(settings, "unpaid_order_days", 0)
     session.add(make("1", "new", 30))
     await session.commit()
-    assert await cancel_stale_orders(session) == 0
+    assert await cancel_stale_orders(session) == []
 
 
 async def test_housekeeping_runs_with_its_own_session(session, monkeypatch):

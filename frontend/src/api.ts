@@ -91,7 +91,7 @@ export type OrderView = {
   /** Остання спроба оплати: null — ще не платили, created — рахунок створено, success/sandbox, failure/error/expired… */
   payment_status: string | null
   total: number
-  items: { product_name: string; variant_label: string; price: number; qty: number }[]
+  items: { variant_id?: number | null; product_name: string; variant_label: string; price: number; qty: number }[]
   delivery: { method: string; city_name: string | null; warehouse_name: string | null }
   /** Номер накладної Нової Пошти — з'являється, коли менеджер відправив замовлення. */
   ttn?: string | null

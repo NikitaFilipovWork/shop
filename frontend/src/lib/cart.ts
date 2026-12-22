@@ -29,6 +29,8 @@ export type CartAction =
   | { type: 'setQty'; variantId: number; qty: number }
   | { type: 'remove'; variantId: number }
   | { type: 'clear' }
+  /** Кошик змінили в іншій вкладці. */
+  | { type: 'replace'; items: CartItem[] }
 
 const clamp = (qty: number, stock: number) => Math.max(1, Math.min(qty, stock))
 
@@ -49,6 +51,8 @@ export function cartReducer(state: CartItem[], action: CartAction): CartItem[] {
       return state.filter((i) => i.variantId !== action.variantId)
     case 'clear':
       return []
+    case 'replace':
+      return action.items
     case 'sync': {
       // Ціни й залишки змінюються після імпорту з Торгсофту: кошик бере актуальні.
       // Товару немає у відповіді (знятий з продажу) — вважаємо, що його немає в наявності.
@@ -79,16 +83,25 @@ export const cartTotal = (items: CartItem[]) =>
   items.filter(isAvailable).reduce((sum, i) => sum + i.price * i.qty, 0)
 export const cartCount = (items: CartItem[]) => items.reduce((sum, i) => sum + i.qty, 0)
 
-const KEY = 'cart'
+export const CART_KEY = 'cart'
+
+const isItem = (i: unknown): i is CartItem => {
+  const x = i as CartItem | null
+  return !!x && [x.variantId, x.price, x.stock, x.qty].every(Number.isFinite) && typeof x.name === 'string'
+}
 
 export function saveCart(items: CartItem[]): void {
-  localStorage.setItem(KEY, JSON.stringify(items))
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(items))
+  } catch {
+    // приватний режим або немає місця — кошик живе, поки відкрита вкладка
+  }
 }
 
 export function loadCart(): CartItem[] {
   try {
-    const data: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(data) ? (data as CartItem[]) : []
+    const data: unknown = JSON.parse(localStorage.getItem(CART_KEY) ?? '[]')
+    return Array.isArray(data) ? data.filter(isItem) : []
   } catch {
     return []
   }

@@ -1444,3 +1444,10 @@ a:hover {
   font-size: 0.85em;
   color: var(--muted, #6b7280);
 }
+.order-status {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}

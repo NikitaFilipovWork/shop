@@ -34,6 +34,13 @@ ORDER_STATUS_LABELS = {
 }
 
 
+def status_label(status: str, delivery_method: str) -> str:
+    """Самовивіз не «відправляють»: той самий крок означає «готове до видачі»."""
+    if status == OrderStatus.shipped and delivery_method == DeliveryMethod.pickup:
+        return "Готове до видачі"
+    return ORDER_STATUS_LABELS.get(status, status)
+
+
 class DeliveryMethod(enum.StrEnum):
     pickup = "pickup"
     nova_poshta = "nova_poshta"
@@ -66,6 +73,9 @@ class Order(TimestampMixin, Base):
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     # Коли підтверджено оплату (платіжним сервісом або менеджером вручну).
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Коли надіслали лист «замовлення чекає на оплату» (надсилаємо один раз).
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Продаж уже проведено в Торгсофті. Поки ні — імпорт залишків віднімає ці штуки від числа у файлі.
     in_torgsoft: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

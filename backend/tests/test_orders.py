@@ -187,7 +187,13 @@ async def test_get_order_by_token(client, kite):
     assert body["status"] == "new"
     assert body["total"] == 2399.0
     assert body["items"] == [
-        {"product_name": "Рюкзак Kite", "variant_label": "Синій / 15 л", "price": 2399.0, "qty": 1}
+        {
+            "variant_id": kite.variants[0].id,
+            "product_name": "Рюкзак Kite",
+            "variant_label": "Синій / 15 л",
+            "price": 2399.0,
+            "qty": 1,
+        }
     ]
     assert body["delivery"] == {"method": "nova_poshta", "city_name": "Київ", "warehouse_name": "Відділення №1"}
 

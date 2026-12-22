@@ -94,13 +94,42 @@ async def get_order_by_token(session: AsyncSession, token: str) -> Order | None:
     return await session.scalar(select(Order).where(Order.token == token).options(selectinload(Order.items), selectinload(Order.payments)))
 
 
-async def cancel_stale_orders(session: AsyncSession) -> int:
+# Нагадуємо про оплату один раз: не одразу (може, ще платить) і не про зовсім давнє.
+REMIND_AFTER = timedelta(hours=20)
+REMIND_BEFORE = timedelta(days=7)
+
+
+async def orders_to_remind(session: AsyncSession) -> list[Order]:
+    """Неоплачені замовлення, про які ще не нагадували. Одразу позначаємо, щоб другого листа не було."""
+    now = datetime.now(UTC)
+    forgotten = list(
+        await session.scalars(
+            select(Order)
+            .where(
+                Order.status == OrderStatus.new,
+                Order.paid_at.is_(None),
+                Order.reminded_at.is_(None),
+                Order.customer_email.is_not(None),
+                Order.created_at < now - REMIND_AFTER,
+                Order.created_at > now - REMIND_BEFORE,
+            )
+            .options(selectinload(Order.items))
+            .with_for_update(skip_locked=True)
+        )
+    )
+    for order in forgotten:
+        order.reminded_at = now
+    await session.commit()
+    return forgotten
+
+
+async def cancel_stale_orders(session: AsyncSession) -> list[Order]:
     """Скасувати замовлення, не оплачені за settings.unpaid_order_days днів (0 — не скасовувати).
 
     Залишок не чіпаємо: його списують лише при оплаті. Якщо покупець усе ж оплатить скасоване
     замовлення, менеджер отримає сповіщення «потрібно повернути кошти» (див. services/payments.py)."""
     if settings.unpaid_order_days <= 0:
-        return 0
+        return []
     border = datetime.now(UTC) - timedelta(days=settings.unpaid_order_days)
     stale = list(
         await session.scalars(
@@ -122,4 +151,4 @@ async def cancel_stale_orders(session: AsyncSession) -> int:
         note = f"Скасовано автоматично: не оплачено за {settings.unpaid_order_days} дн."
         order.manager_note = f"{order.manager_note}\n{note}".strip()
     await session.commit()
-    return len(stale)
+    return stale

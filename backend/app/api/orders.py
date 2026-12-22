@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import notifications, ratelimit, telegram
+from app import mail, notifications, ratelimit, telegram
 from app.db import get_session
 from app.schemas.orders import (
     CheckoutFormOut,
@@ -40,6 +40,7 @@ async def create_order(
             },
         ) from None
     background.add_task(telegram.notify, notifications.new_order(order))
+    background.add_task(mail.order_created, order)
     return OrderCreated(
         number=order.number, token=order.token, status=order.status, total=order.total
     )
@@ -71,6 +72,7 @@ async def get_order(session: Session, token: str, background: BackgroundTasks, c
         total=order.total,
         items=[
             OrderItemOut(
+                variant_id=i.variant_id,
                 product_name=i.product_name,
                 variant_label=i.variant_label,
                 price=i.price,

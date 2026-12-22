@@ -24,7 +24,7 @@ from app import mail, media, photos, ratelimit
 from app.config import Settings, settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
-from app.models.orders import ORDER_STATUS_LABELS
+from app.models.orders import ORDER_STATUS_LABELS, status_label
 from app.models.payments import PAYMENT_STATUS_LABELS
 from app.services import stock
 from app.stock_import.parser import ImportFormatError, parse, read_rows
@@ -288,7 +288,7 @@ def _kyiv_time(model, attr) -> str:
 
 
 def _status_label(model, _attr) -> Markup:
-    label = ORDER_STATUS_LABELS.get(model.status, model.status)
+    label = status_label(model.status, model.delivery_method)
     color = STATUS_COLORS.get(model.status, "secondary")
     return Markup('<span class="badge bg-{} text-{}-fg">{}</span>').format(color, color, label)
 
@@ -370,7 +370,13 @@ class OrderAdmin(ModelView, model=Order):
     form_columns = [Order.status, Order.np_ttn, Order.in_torgsoft, Order.manager_note]
     form_overrides = {"status": SelectField}
     form_args = {
-        "status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"},
+        "status": {
+            "choices": [
+                (k.value, "Відправлено / готове до видачі" if k == OrderStatus.shipped else v)
+                for k, v in ORDER_STATUS_LABELS.items()
+            ],
+            "label": "Статус",
+        },
         # Можна вставити з пробілами («20 4500 1234 5678»): зайве прибираємо в on_model_change.
     }
     column_labels = {
@@ -406,8 +412,9 @@ class OrderAdmin(ModelView, model=Order):
             raise ModelValidationError(np_ttn="ТТН Нової Пошти — 14 цифр (для міжнародних — до 20)")
         data["np_ttn"] = ttn or None
         new = data.get("status")
-        # Лист покупцю «відправлено» — лише в момент зміни статусу на «Відправлено» (після збереження).
-        request.state.just_shipped = new == OrderStatus.shipped and model.status != OrderStatus.shipped
+        # Лист покупцю — лише в момент зміни статусу (після збереження).
+        request.state.new_status = new if new != model.status else None
+        request.state.new_ttn = bool(data["np_ttn"]) and data["np_ttn"] != model.np_ttn
         if session is not None and new is not None and new != model.status:
             await self._change_status(session, model, new, data)
 
@@ -430,7 +437,14 @@ class OrderAdmin(ModelView, model=Order):
                 data["manager_note"] = stock.add_note(data.get("manager_note"), note)
 
     async def after_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
-        if getattr(request.state, "just_shipped", False) and model.np_ttn:
+        new = getattr(request.state, "new_status", None)
+        if new == OrderStatus.cancelled:
+            await mail.order_cancelled(model)
+        elif new == OrderStatus.shipped and model.delivery_method == "pickup":
+            async with self.session_maker() as fresh:  # для листа потрібні ще й товари
+                order = await fresh.get(Order, model.id, options=[selectinload(Order.items)])
+                await mail.order_ready(order)
+        elif model.status == OrderStatus.shipped and model.np_ttn and (new or getattr(request.state, "new_ttn", False)):
             await mail.order_shipped(model)
 
 

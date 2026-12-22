@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { cartCount, cartReducer, cartTotal, loadCart, saveCart, type CartItem } from './cart'
 
 const kite: CartItem = {
@@ -64,5 +64,20 @@ describe('збереження між візитами', () => {
     expect(loadCart()).toEqual([])
     localStorage.setItem('cart', '{"a":1}')
     expect(loadCart()).toEqual([])
+  })
+})
+
+describe('збереження кошика', () => {
+  it('приватний режим або переповнена пам’ять браузера не ламають сайт', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError')
+    })
+    expect(() => saveCart([])).not.toThrow()
+    spy.mockRestore()
+  })
+
+  it('зіпсовані записи з пам’яті браузера відкидаємо', () => {
+    localStorage.setItem('cart', JSON.stringify([null, { variantId: 1 }, { variantId: 2, name: 'Т', price: 5, stock: 1, qty: 1 }]))
+    expect(loadCart().map((i) => i.variantId)).toEqual([2])
   })
 })

@@ -93,13 +93,84 @@ def shipped_text(order: Order) -> str:
     )
 
 
-async def order_paid(order: Order) -> bool:
-    return await asyncio.to_thread(
-        send, order.customer_email or "", f"Замовлення №{order.number} оплачено — {settings.shop_name}", paid_text(order)
+def _pay_link(order: Order) -> str:
+    return f"Оплатити або переглянути замовлення: {_order_url(order)}"
+
+
+def _unpaid_rule() -> str:
+    if settings.unpaid_order_days <= 0:
+        return ""
+    return f"Якщо не оплатити замовлення протягом {settings.unpaid_order_days} дн. після оформлення, воно скасується автоматично.\n\n"
+
+
+def created_text(order: Order) -> str:
+    return (
+        f"Вітаємо, {order.customer_name}!\n\n"
+        f"Замовлення №{order.number} прийнято — {money(order.total)}.\n\n"
+        f"{_items(order)}\n\n"
+        f"{_pay_link(order)}\n\n"
+        f"{_unpaid_rule()}"
+        "Якщо ви вже оплатили, нічого робити не потрібно: лист про оплату надійде окремо.\n" + _signature()
     )
+
+
+def reminder_text(order: Order) -> str:
+    return (
+        f"Вітаємо, {order.customer_name}!\n\n"
+        f"Ваше замовлення №{order.number} на {money(order.total)} ще не оплачено.\n\n"
+        f"{_items(order)}\n\n"
+        f"{_pay_link(order)}\n\n"
+        f"{_unpaid_rule()}"
+        "Якщо замовлення вже не потрібне, просто не зважайте на цей лист.\n" + _signature()
+    )
+
+
+def ready_text(order: Order) -> str:
+    return (
+        f"Вітаємо, {order.customer_name}!\n\n"
+        f"Замовлення №{order.number} зібрано, його можна забрати в магазині. Назвіть номер замовлення.\n\n"
+        f"{_items(order)}\n\n"
+        f"Адреса й години роботи: {settings.site_url.rstrip('/')}/contacts\n"
+        f"Статус замовлення: {_order_url(order)}\n" + _signature()
+    )
+
+
+def cancelled_text(order: Order) -> str:
+    if order.paid_at is not None:
+        reason = f"Щодо повернення коштів ({money(order.total)}) з вами зв'яжеться менеджер."
+    else:
+        reason = f"Гроші не списано. Замовити знову: {settings.site_url.rstrip('/')}/catalog"
+    return (
+        f"Вітаємо, {order.customer_name}!\n\n"
+        f"Замовлення №{order.number} скасовано.\n{reason}\n\n"
+        f"Замовлення: {_order_url(order)}\n" + _signature()
+    )
+
+
+async def _to_customer(order: Order, what: str, text: str) -> bool:
+    subject = f"Замовлення №{order.number} {what} — {settings.shop_name}"
+    return await asyncio.to_thread(send, order.customer_email or "", subject, text)
+
+
+async def order_created(order: Order) -> bool:
+    return await _to_customer(order, "прийнято", created_text(order))
+
+
+async def order_reminder(order: Order) -> bool:
+    return await _to_customer(order, "чекає на оплату", reminder_text(order))
+
+
+async def order_ready(order: Order) -> bool:
+    return await _to_customer(order, "можна забрати", ready_text(order))
+
+
+async def order_cancelled(order: Order) -> bool:
+    return await _to_customer(order, "скасовано", cancelled_text(order))
+
+
+async def order_paid(order: Order) -> bool:
+    return await _to_customer(order, "оплачено", paid_text(order))
 
 
 async def order_shipped(order: Order) -> bool:
-    return await asyncio.to_thread(
-        send, order.customer_email or "", f"Замовлення №{order.number} відправлено — {settings.shop_name}", shipped_text(order)
-    )
+    return await _to_customer(order, "відправлено", shipped_text(order))

@@ -1,12 +1,20 @@
 import { Link } from 'react-router-dom'
+import { useApi, type OrderView } from '../api'
 import { SHOP } from '../config'
 import { formatPrice } from '../lib/format'
 import { loadMyOrders } from '../lib/myOrders'
+import { statusText } from '../lib/orderStatus'
 import { useTitle } from '../lib/useTitle'
 
 const date = (iso: string) => {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+/** Статус беремо з магазину: у браузері збережено лише номер і посилання. */
+function Status({ token }: { token: string }) {
+  const { data } = useApi<OrderView>(`/api/orders/${encodeURIComponent(token)}`)
+  return data && <span className="order-status">{statusText(data)}</span>
 }
 
 export function MyOrdersPage() {
@@ -30,6 +38,7 @@ export function MyOrdersPage() {
                   Замовлення №{o.number}
                 </Link>
                 <span className="muted">{date(o.created)}</span>
+                <Status token={o.token} />
                 <strong>{formatPrice(o.total)}</strong>
               </li>
             ))}
