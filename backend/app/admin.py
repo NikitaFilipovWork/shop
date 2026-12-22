@@ -4,6 +4,7 @@
 Если пароль не задан, войти нельзя.
 """
 
+import asyncio
 import base64
 import secrets
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from markupsafe import Markup
 from sqladmin import Admin, BaseView, ModelValidationError, ModelView, action, expose
-from sqladmin.authentication import AuthenticationBackend
+from sqladmin.authentication import AuthenticationBackend, login_required
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
 from starlette.datastructures import UploadFile as StarletteUploadFile
@@ -20,7 +21,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from wtforms import SelectField
 
-from app import mail, media, photos, ratelimit
+from app import dashboard, mail, media, notifications, photos, ratelimit, telegram
 from app.config import Settings, settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
@@ -351,10 +352,11 @@ class OrderAdmin(ModelView, model=Order):
             "Торгсофт",
             "torgsoft",
             {
-                "no": ("Ще не проведено", Order.in_torgsoft.is_(False) & Order.status.in_(stock.HELD)),
+                "no": ("Ще не проведено", dashboard.NOT_IN_TORGSOFT),
                 "yes": ("Проведено", Order.in_torgsoft.is_(True)),
             },
         ),
+        ChoiceFilter("ТТН", "ttn", {"none": ("Відправлено без ТТН", dashboard.NO_TTN)}),
     ]
     column_formatters = {
         Order.status: _status_label,
@@ -476,6 +478,7 @@ class PaymentAdmin(ModelView, model=Payment):
         Payment.raw,
     ]
     column_searchable_list = [Payment.reference]
+    column_filters = [ChoiceFilter("Повернення", "refund", {"yes": ("Треба повернути гроші", dashboard.NEEDS_REFUND)})]
     column_default_sort = [(Payment.id, True)]
     column_formatters = {Payment.status: _payment_status_label, Payment.provider: lambda m, a: m.provider_label}
     column_formatters_detail = {Payment.status: _payment_status_label, Payment.provider: lambda m, a: m.provider_label}
@@ -722,8 +725,50 @@ def session_cookie_options(s: Settings) -> dict:
     return {"https_only": s.environment == "production", "same_site": "lax", "max_age": 12 * 60 * 60}
 
 
+async def _dashboard_page(templates, request: Request, session_maker, sent: list[str] | None = None):
+    async with session_maker() as session:
+        data = await dashboard.collect(session)
+    ctx = {"data": data, "checks": dashboard.setup_checks(), "money": notifications.money, "sent": sent}
+    return await templates.TemplateResponse(request, "dashboard.html", ctx)
+
+
+class HomeView(BaseView):
+    """Пункт меню «Головна» і кнопка «перевірити сповіщення» на головній."""
+
+    name = "Головна"
+    icon = "fa-solid fa-house"
+    session_maker = SessionLocal
+
+    @expose("/home", methods=["GET", "POST"], identity="home")
+    async def home(self, request: Request):
+        if request.method == "GET":
+            return RedirectResponse(request.url_for("admin:index"), status_code=303)
+        text = f"Пробне повідомлення з адмінки «{settings.shop_name}»: сповіщення працюють."
+        sent = []
+        to = settings.smtp_user or settings.smtp_from
+        if not settings.smtp_host:
+            sent.append("Лист: пошту ще не налаштовано")
+        elif await asyncio.to_thread(mail.send, to, "Перевірка пошти магазину", text):
+            sent.append(f"Лист: надіслано на {to}")
+        else:
+            sent.append("Лист: не вдалося надіслати — перевірте SMTP_HOST, SMTP_PORT, SMTP_USER і SMTP_PASSWORD")
+        if not (settings.telegram_bot_token and settings.telegram_chat_id):
+            sent.append("Telegram: ще не налаштовано")
+        elif await telegram.notify(text):
+            sent.append("Telegram: надіслано")
+        else:
+            sent.append("Telegram: не вдалося — перевірте токен, номер чату і чи додано бота в групу")
+        return await _dashboard_page(self.templates, request, self.session_maker, sent)
+
+
+class ShopAdmin(Admin):
+    @login_required
+    async def index(self, request: Request):
+        return await _dashboard_page(self.templates, request, self.session_maker)
+
+
 def setup_admin(app) -> Admin:
-    admin = Admin(
+    admin = ShopAdmin(
         app,
         session_maker=SessionLocal,
         title="Адмінка",
@@ -731,6 +776,7 @@ def setup_admin(app) -> Admin:
         authentication_backend=AdminAuth(secret_key=settings.secret_key, **session_cookie_options(settings)),
         templates_dir=str(Path(__file__).parent / "templates"),
     )
+    admin.add_view(HomeView)
     for view in (OrderAdmin, PaymentAdmin, ProductAdmin, VariantAdmin, CategoryAdmin, ProductImageAdmin):
         admin.add_view(view)
     admin.add_view(StockImportView)

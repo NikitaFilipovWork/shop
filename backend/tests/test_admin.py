@@ -16,6 +16,7 @@ async def admin_client(client, session, monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
+    monkeypatch.setattr(admin, "session_maker", factory)
     for view in admin.views:
         monkeypatch.setattr(view, "session_maker", factory, raising=False)
     monkeypatch.setattr(settings, "admin_username", "manager")
