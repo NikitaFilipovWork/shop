@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     # "production" — справжній сайт в інтернеті: сервер не запуститься зі слабкими налаштуваннями.
     environment: str = "dev"
 
-    database_url: str = "postgresql+asyncpg://shop:shop@localhost:5432/shop"
+    database_url: str = "postgresql+asyncpg://shop:shop@localhost:5433/shop"
     # Адреса фронтенда, которым разрешено ходить в API (CORS).
     cors_origins: list[str] = ["http://localhost:5173"]
     debug: bool = False

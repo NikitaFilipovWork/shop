@@ -104,3 +104,32 @@ def test_survives_database_restart():
     from app.db import engine
 
     assert engine.pool._pre_ping is True
+
+
+# ---------- запуск на комп'ютері власника (Windows, Docker Desktop) ----------
+
+
+def _repo(path: str) -> str:
+    from pathlib import Path
+
+    return (Path(__file__).parents[2] / path).read_text()
+
+
+def test_windows_line_endings_do_not_break_start():
+    """Git на Windows міняє кінці рядків: start.sh з \\r падав на «set -e», і магазин не піднімався."""
+    assert "eol=lf" in _repo(".gitattributes")
+    assert r"sed -i 's/\r$//' start.sh" in _repo("backend/Dockerfile")
+
+
+def test_local_docker_reads_keys_from_backend_env():
+    """Ключі власник вписує в backend/.env — локальний Docker має брати їх звідти, а не затирати порожніми."""
+    compose = _repo("docker-compose.yml")
+    assert "path: ./backend/.env" in compose and "required: false" in compose
+    for key in ("MONO_TOKEN", "LIQPAY_PRIVATE_KEY", "TELEGRAM_BOT_TOKEN", "SMTP_PASSWORD"):
+        assert f"{key}:" not in compose, key
+
+
+def test_local_database_port():
+    """Порт бази відкрито лише для цього комп'ютера і не 5432: його часто займає інша програма."""
+    assert '"127.0.0.1:${DB_PORT:-5433}:5432"' in _repo("docker-compose.yml")
+    assert "localhost:5433" in _repo("backend/.env.example")

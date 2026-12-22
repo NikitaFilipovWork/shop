@@ -7,6 +7,8 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca SSL_CERT_FILE=/run/secrets/ca; fi; \
     pip install --no-cache-dir uv && uv sync --frozen --no-dev --no-install-project
 COPY . .
+# На Windows Git міняє кінці рядків (\r\n) — sh такого скрипта не розуміє.
+RUN sed -i 's/\r$//' start.sh
 RUN useradd --system --uid 1000 --home /app app
 # Сервер «живий», якщо відповідає база (docker ps покаже healthy / unhealthy).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

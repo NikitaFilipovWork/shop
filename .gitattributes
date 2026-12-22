@@ -1,0 +1,8 @@
+# Однакові кінці рядків на Windows, Mac і Linux: інакше скрипти в Docker не запускаються.
+* text=auto
+*.sh text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+*.example text eol=lf
+*.html text eol=lf
