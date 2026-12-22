@@ -188,6 +188,6 @@ describe('оплата замовлення', () => {
     for (let i = 0; i < 4; i++) await act(() => vi.advanceTimersByTimeAsync(3000))
 
     expect(await screen.findByRole('heading', { name: 'Замовлення №10001 оплачено' })).toBeInTheDocument()
-    expect(api.orderGets()[0].searchParams.get('check')).toBeNull()
+    expect(api.orderGets()[0].url.searchParams.get('check')).toBeNull()
   })
 })
