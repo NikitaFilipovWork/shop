@@ -159,3 +159,59 @@ async def test_cities_starting_with_query_go_first():
     cities = await client.search_cities("Біл")
 
     assert [c.ref for c in cities] == ["b", "c", "a"]
+
+
+# ---------- кеш: швидко і без зайвих запитів ----------
+
+
+@pytest.fixture
+def flaky():
+    """Сервер НП, який можна «вимкнути», і клієнт із ручним годинником."""
+    state = {"up": True, "now": 0.0}
+
+    def handler(method, props):
+        return ok([CITY] if method == "getCities" else WAREHOUSES) if state["up"] else {"success": False, "errors": ["down"]}
+
+    transport, seen = np_server(handler)
+    client = NovaPoshtaClient(api_key="", transport=transport, clock=lambda: state["now"])
+    return client, state, seen
+
+
+async def test_repeated_search_is_served_from_memory(flaky):
+    client, _, seen = flaky
+    first = await client.search_cities("Київ")
+    assert await client.search_cities(" київ") == first
+    await client.warehouses("city-kyiv")
+    await client.warehouses("city-kyiv")
+    await client.warehouses("city-lviv")
+    assert len(seen) == 3
+
+
+async def test_cache_expires(flaky):
+    client, state, seen = flaky
+    await client.search_cities("Київ")
+    state["now"] = 60 * 60 + 1
+    await client.search_cities("Київ")
+    assert len(seen) == 2
+
+
+async def test_old_answer_is_better_than_none(flaky):
+    """НП лежить: показуємо відділення, які бачили сьогодні, — замовлення можна оформити."""
+    client, state, _ = flaky
+    fresh = await client.warehouses("city-kyiv")
+    state.update(up=False, now=5 * 60 * 60.0)
+    assert await client.warehouses("city-kyiv") == fresh
+    state["now"] = 25 * 60 * 60.0
+    with pytest.raises(NovaPoshtaError):
+        await client.warehouses("city-kyiv")
+
+
+async def test_cache_does_not_grow_forever(flaky):
+    client, _, _ = flaky
+    for i in range(client.CACHE_SIZE + 50):
+        await client.warehouses(f"city-{i}")
+    assert len(client._cache) <= client.CACHE_SIZE
+
+
+def test_client_is_shared_between_requests():
+    assert get_np_client() is get_np_client()

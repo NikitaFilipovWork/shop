@@ -5,6 +5,9 @@
 задається в .env як NP_API_KEY.
 """
 
+import time
+from collections.abc import Callable
+from functools import lru_cache
 from typing import Literal
 
 import httpx2
@@ -36,12 +39,43 @@ _KINDS = {"Branch": "branch", "Postomat": "postomat"}
 
 
 class NovaPoshtaClient:
-    def __init__(self, api_key: str, transport: httpx2.AsyncBaseTransport | None = None, timeout: float = 10):
+    """Відповіді тримаємо в пам'яті: міста й відділення змінюються рідко, а шукають їх під час кожного замовлення."""
+
+    FRESH = 60 * 60  # стільки секунд не перепитуємо
+    STALE = 24 * 60 * 60  # а якщо НП не відповідає — показуємо й давнішу відповідь
+    CACHE_SIZE = 1000
+
+    def __init__(
+        self,
+        api_key: str,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        timeout: float = 10,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self.api_key = api_key
         self.transport = transport
         self.timeout = timeout
+        self.clock = clock
+        self._cache: dict[tuple, tuple[float, list[dict]]] = {}
 
     async def _call(self, method: str, props: dict) -> list[dict]:
+        key = (method, *(v.strip().casefold() for v in props.values()))
+        saved = self._cache.get(key)
+        if saved and self.clock() - saved[0] < self.FRESH:
+            return saved[1]
+        try:
+            data = await self._request(method, props)
+        except NovaPoshtaError:
+            if saved and self.clock() - saved[0] < self.STALE:
+                return saved[1]
+            raise
+        self._cache.pop(key, None)  # щойно отримане — у кінець черги, найдавніше витісняється першим
+        self._cache[key] = (self.clock(), data)
+        if len(self._cache) > self.CACHE_SIZE:
+            del self._cache[next(iter(self._cache))]
+        return data
+
+    async def _request(self, method: str, props: dict) -> list[dict]:
         payload = {"apiKey": self.api_key, "modelName": "AddressGeneral", "calledMethod": method, "methodProperties": props}
         try:
             async with httpx2.AsyncClient(transport=self.transport, timeout=self.timeout) as http:
@@ -82,5 +116,6 @@ class NovaPoshtaClient:
         ]
 
 
+@lru_cache
 def get_np_client() -> NovaPoshtaClient:
     return NovaPoshtaClient(api_key=settings.np_api_key)
