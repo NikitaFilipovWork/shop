@@ -3,9 +3,11 @@
 - Знайдений товар (за кодом Торгсофту → артикулом → штрихкодом): оновлюємо залишок і ціну.
 - Новий товар: додаємо ПРИХОВАНИМ (is_published=False): що продавати на сайті, вирішує менеджер.
   Кольори однієї моделі Торгсофту (ModelGoodID) стають варіантами одного товару.
+- Продажі сайту, яких у Торгсофті ще не провели, віднімаємо: файл про них не знає.
 - apply=False — «Перевірити»: рахуємо зміни, але нічого не зберігаємо.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -13,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
+from app.models import Category, Order, OrderItem, Product, Variant
+from app.services.stock import HELD
 from app.stock_import.parser import ParsedFile, RowError, StockRow
 from app.text import slugify
 
@@ -28,7 +31,7 @@ class Change:
 
 @dataclass
 class Reserved:
-    """Товар у оплачених, ще не відправлених замовленнях сайту."""
+    """Продано на сайті, але ще не проведено в Торгсофті: ці штуки відняли від залишку з файла."""
 
     label: str
     qty: int
@@ -72,12 +75,61 @@ async def _guess_category(session: AsyncSession, name: str, cache: dict) -> int 
     return None
 
 
-def _key(row: StockRow) -> str:
+def _key(row: StockRow) -> tuple:
     if row.torgsoft_id is not None:
-        return f"id:{row.torgsoft_id}"
-    if row.sku:
-        return f"sku:{row.sku}"
-    return f"bc:{row.barcode}"
+        return (row.torgsoft_id,)
+    # Артикул часто один на всю модель, а кольори розрізняє штрихкод — тож лише разом.
+    return (row.sku, row.barcode, _low(row.color), _low(row.size))
+
+
+def _low(text: str | None) -> str:
+    return (text or "").strip().casefold()
+
+
+class AmbiguousSku(Exception):
+    """Артикул мають кілька варіантів, і з рядка файла не зрозуміло, який саме."""
+
+
+class Finder:
+    """Пошук товару з файла в базі: код Торгсофту → артикул (якщо він один) → штрихкод."""
+
+    def __init__(self, variants: list[Variant], rows: list[StockRow]):
+        self.by_tid = {v.torgsoft_id: v for v in variants if v.torgsoft_id is not None}
+        self.by_barcode = {v.barcode: v for v in variants if v.barcode}
+        self.by_sku: dict[str, list[Variant]] = {}
+        for v in variants:
+            if v.sku:
+                self.by_sku.setdefault(v.sku, []).append(v)
+        self.sku_rows = Counter(r.sku for r in rows if r.sku)
+
+    def find(self, row: StockRow) -> Variant | None:
+        if row.torgsoft_id is not None and row.torgsoft_id in self.by_tid:
+            return self.by_tid[row.torgsoft_id]
+        same_sku = self.by_sku.get(row.sku, []) if row.sku else []
+        if len(same_sku) == 1 and self.sku_rows[row.sku] == 1:
+            return same_sku[0]
+        if row.barcode and row.barcode in self.by_barcode:
+            return self.by_barcode[row.barcode]
+        if not same_sku:
+            return None
+        return self._by_color(row, same_sku)
+
+    def _by_color(self, row: StockRow, same_sku: list[Variant]) -> Variant | None:
+        """Той самий артикул у кількох кольорів: розрізняємо за кольором і розміром."""
+        if not row.color and not row.size:
+            if row.barcode:
+                return None  # новий штрихкод цієї моделі — новий варіант
+            raise AmbiguousSku
+        for v in same_sku:
+            barcodes_clash = v.barcode and row.barcode and v.barcode != row.barcode
+            if not barcodes_clash and (_low(v.color), _low(v.size)) == (_low(row.color), _low(row.size)):
+                return v
+        return None
+
+    def siblings(self, row: StockRow) -> Product | None:
+        """Товар, до якого додати новий колір: з тим самим артикулом."""
+        same_sku = self.by_sku.get(row.sku, []) if row.sku else []
+        return same_sku[0].product if same_sku else None
 
 
 def _merge_duplicates(rows: list[StockRow]) -> list[StockRow]:
@@ -97,10 +149,15 @@ async def import_stock(
 ) -> ImportReport:
     report = ImportReport(applied=apply, errors=list(parsed.errors))
 
-    variants = list(await session.scalars(select(Variant).options(selectinload(Variant.product))))
-    by_tid = {v.torgsoft_id: v for v in variants if v.torgsoft_id is not None}
-    by_sku = {v.sku: v for v in variants if v.sku}
-    by_barcode = {v.barcode: v for v in variants if v.barcode}
+    stmt = select(Variant).options(selectinload(Variant.product)).order_by(Variant.id)
+    if apply:
+        # Оплата, що прийде під час імпорту, почекає й спише товар уже від нового залишку.
+        stmt = stmt.with_for_update()
+    variants = list(await session.scalars(stmt))
+    rows = _merge_duplicates(parsed.items)
+    finder = Finder(variants, rows)
+    by_tid = finder.by_tid
+    reserved = await _site_sales(session)
     models = {
         p.torgsoft_model_id: p
         for p in await session.scalars(
@@ -112,19 +169,18 @@ async def import_stock(
     guesses: dict = {}
     seen: set[int] = set()
 
-    def find(row: StockRow) -> Variant | None:
-        if row.torgsoft_id is not None and row.torgsoft_id in by_tid:
-            return by_tid[row.torgsoft_id]
-        if row.sku and row.sku in by_sku:
-            return by_sku[row.sku]
-        if row.barcode and row.barcode in by_barcode:
-            return by_barcode[row.barcode]
-        return None
-
-    for row in _merge_duplicates(parsed.items):
-        variant = find(row)
+    for row in rows:
+        try:
+            variant = finder.find(row)
+        except AmbiguousSku:
+            message = f"Артикул «{row.sku}» мають кілька кольорів — додайте у файл штрихкод, код товару або колір"
+            report.errors.append(RowError(row.line, message))
+            continue
         if variant is not None:
             seen.add(variant.id)
+            if sold := reserved.get(variant.id):
+                row.stock = max(0, row.stock - sold.qty)
+                report.reserved.append(sold)
             _update(variant, row, report, by_tid)
             continue
 
@@ -137,6 +193,8 @@ async def import_stock(
             continue
 
         product = models.get(row.model_id) if row.model_id is not None else new_by_name.get(row.name.casefold())
+        if product is None:
+            product = finder.siblings(row)
         if product is None:
             slug = _unique_slug(slugify(row.name), slugs)
             product = Product(
@@ -166,8 +224,6 @@ async def import_stock(
                 v.stock = 0
                 report.zeroed += 1
 
-    report.reserved = await _reserved(session, seen)
-
     if apply:
         await session.commit()
     else:
@@ -175,16 +231,13 @@ async def import_stock(
     return report
 
 
-async def _reserved(session: AsyncSession, variant_ids: set[int]) -> list[Reserved]:
-    """Оплачені, але не відправлені замовлення з товарами з файлу: якщо продаж ще не проведено
-    в Торгсофті, файл повертає ці штуки в залишок — менеджер має знати про це."""
-    if not variant_ids:
-        return []
+async def _site_sales(session: AsyncSession) -> dict[int, Reserved]:
+    """Списано за замовленнями сайту, яких ще не провели в Торгсофті: у його файлі ці штуки ще «на складі»."""
     rows = await session.execute(
-        select(Variant, OrderItem.qty, Order.number)
+        select(Variant, OrderItem.taken, Order.number)
         .join(OrderItem, OrderItem.variant_id == Variant.id)
         .join(Order, Order.id == OrderItem.order_id)
-        .where(Variant.id.in_(variant_ids), Order.status.in_([OrderStatus.paid, OrderStatus.processing]))
+        .where(Order.in_torgsoft.is_(False), Order.status.in_(HELD), OrderItem.taken > 0)
         .options(selectinload(Variant.product))
         .order_by(Variant.id, Order.number)
     )
@@ -193,7 +246,7 @@ async def _reserved(session: AsyncSession, variant_ids: set[int]) -> list[Reserv
         r = by_variant.setdefault(variant.id, Reserved(_label(variant), 0, []))
         r.qty += qty
         r.orders.append(number)
-    return list(by_variant.values())
+    return by_variant
 
 
 def _label(v: Variant) -> str:

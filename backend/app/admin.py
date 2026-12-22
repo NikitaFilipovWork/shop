@@ -104,21 +104,21 @@ def _pks(request: Request) -> list[int]:
     return [int(pk) for pk in request.query_params.get("pks", "").split(",") if pk.strip().isdigit()]
 
 
-def _back(request: Request) -> RedirectResponse:
+def _back(request: Request, identity: str) -> RedirectResponse:
     """Назад до списку (з тими ж фільтрами), але лише на нашу ж адмінку."""
     back = request.headers.get("referer", "")
-    if not back.startswith(str(request.url_for("admin:list", identity="product"))):
-        back = str(request.url_for("admin:list", identity="product"))
-    return RedirectResponse(back, status_code=303)
+    listing = str(request.url_for("admin:list", identity=identity))
+    return RedirectResponse(back if back.startswith(listing) else listing, status_code=303)
 
 
-async def _set_products(view, request: Request, **values) -> RedirectResponse:
+async def _bulk(view, request: Request, **values) -> RedirectResponse:
+    """Змінити поля всіх позначених рядків і повернутися до списку."""
     ids = _pks(request)
     if ids:
         async with view.session_maker() as session:
-            await session.execute(update(Product).where(Product.id.in_(ids)).values(**values))
+            await session.execute(update(view.model).where(view.model.id.in_(ids)).values(**values))
             await session.commit()
-    return _back(request)
+    return _back(request, view.identity)
 
 
 class ProductAdmin(ModelView, model=Product):
@@ -197,19 +197,19 @@ class ProductAdmin(ModelView, model=Product):
     # POST: зміни лише кнопкою в адмінці, не чужим посиланням (захист від CSRF).
     @action("publish", "Показати на сайті", method="POST")
     async def publish(self, request: Request):
-        return await _set_products(self, request, is_published=True)
+        return await _bulk(self, request, is_published=True)
 
     @action("unpublish", "Сховати з сайту", method="POST")
     async def unpublish(self, request: Request):
-        return await _set_products(self, request, is_published=False)
+        return await _bulk(self, request, is_published=False)
 
     @action("feature", "Показати на головній", method="POST")
     async def feature(self, request: Request):
-        return await _set_products(self, request, is_featured=True)
+        return await _bulk(self, request, is_featured=True)
 
     @action("unfeature", "Прибрати з головної", method="POST")
     async def unfeature(self, request: Request):
-        return await _set_products(self, request, is_featured=False)
+        return await _bulk(self, request, is_featured=False)
 
     @action("set-category", "Категорія…", add_in_detail=False)
     async def set_category(self, request: Request):
@@ -308,6 +308,8 @@ class OrderAdmin(ModelView, model=Order):
     icon = "fa-solid fa-receipt"
     can_create = False
     can_delete = False
+    page_size = 50
+    page_size_options = [50, 100, 200]
     column_list = [
         Order.number,
         Order.created_at,
@@ -316,6 +318,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.customer_name,
         Order.customer_phone,
         Order.delivery_method,
+        Order.in_torgsoft,
     ]
     column_searchable_list = [Order.number, Order.customer_name, Order.customer_phone]
     column_sortable_list = [Order.created_at, Order.total, Order.status]
@@ -334,6 +337,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.total,
         Order.comment,
         Order.np_ttn,
+        Order.in_torgsoft,
         Order.manager_note,
     ]
     column_filters = [
@@ -342,6 +346,14 @@ class OrderAdmin(ModelView, model=Order):
             "Доставка",
             "delivery",
             {"nova_poshta": ("Нова Пошта", Order.delivery_method == "nova_poshta"), "pickup": ("Самовивіз", Order.delivery_method == "pickup")},
+        ),
+        ChoiceFilter(
+            "Торгсофт",
+            "torgsoft",
+            {
+                "no": ("Ще не проведено", Order.in_torgsoft.is_(False) & Order.status.in_(stock.HELD)),
+                "yes": ("Проведено", Order.in_torgsoft.is_(True)),
+            },
         ),
     ]
     column_formatters = {
@@ -355,7 +367,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.created_at: _kyiv_time,
         Order.paid_at: _kyiv_time,
     }
-    form_columns = [Order.status, Order.np_ttn, Order.manager_note]
+    form_columns = [Order.status, Order.np_ttn, Order.in_torgsoft, Order.manager_note]
     form_overrides = {"status": SelectField}
     form_args = {
         "status": {"choices": [(k.value, v) for k, v in ORDER_STATUS_LABELS.items()], "label": "Статус"},
@@ -376,7 +388,17 @@ class OrderAdmin(ModelView, model=Order):
         Order.comment: "Коментар покупця",
         Order.np_ttn: "ТТН Нової Пошти (покупець побачить її на сайті)",
         Order.manager_note: "Нотатка менеджера (бачите лише ви)",
+        Order.in_torgsoft: "Проведено в Торгсофті",
     }
+
+    # Поки замовлення не позначене, імпорт залишків сам віднімає його товари від числа у файлі.
+    @action("torgsoft-done", "Проведено в Торгсофті", method="POST")
+    async def torgsoft_done(self, request: Request):
+        return await _bulk(self, request, in_torgsoft=True)
+
+    @action("torgsoft-undo", "Ще не проведено в Торгсофті", method="POST")
+    async def torgsoft_undo(self, request: Request):
+        return await _bulk(self, request, in_torgsoft=False)
 
     async def on_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
         ttn = "".join(ch for ch in str(data.get("np_ttn") or "") if ch.isdigit())

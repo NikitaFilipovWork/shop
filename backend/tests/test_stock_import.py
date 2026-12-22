@@ -188,21 +188,102 @@ def test_slugify():
     assert slugify("???") == "tovar"
 
 
-async def test_warns_about_paid_not_shipped_orders(session, make_product):
-    """Оплачене на сайті, але ще не відправлене: Торгсофт може ще рахувати цей товар на складі."""
+async def site_order(session, variant, number, status, taken=1, in_torgsoft=False):
     from app.models import Order, OrderItem
 
-    p = await existing(make_product)
-    k1 = p.variants[0]
-    for number, status in (("10001", "paid"), ("10002", "shipped"), ("10003", "processing")):
-        order = Order(
-            number=number, token=number, status=status, customer_name="О", customer_phone="+380671234567",
-            delivery_method="pickup", total=D("1"),
-        )
-        order.items.append(OrderItem(variant_id=k1.id, product_name="Рюкзак", price=D("1"), qty=1))
-        session.add(order)
+    order = Order(
+        number=number, token=number, status=status, customer_name="О", customer_phone="+380671234567",
+        delivery_method="pickup", total=D("1"), in_torgsoft=in_torgsoft,
+    )
+    order.items.append(OrderItem(variant_id=variant.id, product_name="Рюкзак", price=D("1"), qty=taken, taken=taken))
+    session.add(order)
     await session.commit()
 
-    report = await import_stock(session, parsed(StockRow(line=2, sku="K-1", stock=5)), apply=False)
 
-    assert [(r.label, r.qty, r.orders) for r in report.reserved] == [("Рюкзак Kite / Синій", 2, ["10001", "10003"])]
+async def test_site_sales_not_yet_in_torgsoft_are_subtracted(session, make_product):
+    """Файл Торгсофту ще не знає про продажі сайту: без цього оплачений товар купили б удруге."""
+    k1 = (await existing(make_product)).variants[0]
+    await site_order(session, k1, "10001", "paid", taken=2)
+    await site_order(session, k1, "10002", "shipped")
+    await site_order(session, k1, "10003", "completed", in_torgsoft=True)  # уже проведено — файл це враховує
+    await site_order(session, k1, "10004", "cancelled")
+    await site_order(session, k1, "10005", "new", taken=0)
+
+    report = await import_stock(session, parsed(StockRow(line=2, sku="K-1", stock=5)), apply=True)
+
+    assert [(r.label, r.qty, r.orders) for r in report.reserved] == [("Рюкзак Kite / Синій", 3, ["10001", "10002"])]
+    assert (await all_variants(session))[0].stock == 2  # 5 у файлі − 3 продані на сайті
+
+    again = await import_stock(session, parsed(StockRow(line=2, sku="K-1", stock=5)), apply=True)
+    assert again.unchanged == 1  # повторний імпорт того самого файла нічого не псує
+
+
+async def test_subtracting_never_goes_negative(session, make_product):
+    k1 = (await existing(make_product)).variants[0]
+    await site_order(session, k1, "10001", "paid", taken=3)
+    await import_stock(session, parsed(StockRow(line=2, sku="K-1", stock=1)), apply=True)
+    assert (await all_variants(session))[0].stock == 0
+
+
+# ---------- один артикул на всі кольори моделі ----------
+
+
+async def test_same_sku_different_barcodes_are_different_goods(session, make_product):
+    """У Торгсофті артикул часто один на модель, а кольори розрізняє штрихкод: не склеюємо їх."""
+    rows = (
+        StockRow(line=2, sku="M-1", barcode="111", name="Пляшка", color="Синя", stock=3, price=D("200")),
+        StockRow(line=3, sku="M-1", barcode="222", name="Пляшка", color="Рожева", stock=5, price=D("200")),
+    )
+    await import_stock(session, parsed(*rows), apply=True)
+    assert [(v.color, v.stock) for v in await all_variants(session)] == [("Синя", 3), ("Рожева", 5)]
+
+    rows[0].stock, rows[1].stock = 1, 4
+    report = await import_stock(session, parsed(*rows), apply=True)
+    assert report.created_variants == 0
+    assert [(v.color, v.stock) for v in await all_variants(session)] == [("Синя", 1), ("Рожева", 4)]
+
+
+async def test_same_sku_distinguished_by_color(session, make_product):
+    rows = [
+        StockRow(line=2, sku="M-1", name="Пляшка", color="Синя", stock=3, price=D("200")),
+        StockRow(line=3, sku="M-1", name="Пляшка", color="Рожева", stock=5, price=D("200")),
+    ]
+    await import_stock(session, parsed(*rows), apply=True)
+    rows[1].stock = 9
+    await import_stock(session, parsed(*rows), apply=True)
+    assert [(v.color, v.stock) for v in await all_variants(session)] == [("Синя", 3), ("Рожева", 9)]
+
+
+async def test_new_color_joins_product_with_same_sku(session, make_product):
+    await existing(make_product)
+    rows = [
+        StockRow(line=2, sku="K-1", barcode="4820000000017", name="Рюкзак Kite", color="Синій", stock=3, price=D("2399")),
+        StockRow(line=3, sku="K-1", barcode="999", name="Рюкзак Kite", color="М'ятний", stock=2, price=D("2399")),
+    ]
+    report = await import_stock(session, parsed(*rows), apply=True)
+    assert (report.created_products, report.created_variants) == (0, 1)
+    assert {v.product.slug for v in await all_variants(session)} == {"kite"}
+
+
+async def test_ambiguous_sku_is_reported_not_guessed(session, make_product):
+    await make_product(
+        "Пляшка", slug="p",
+        variants=[
+            {"sku": "M-1", "barcode": "111", "color": "Синя", "price": D("200"), "stock": 3},
+            {"sku": "M-1", "barcode": "222", "color": "Рожева", "price": D("200"), "stock": 5},
+        ],
+    )
+    report = await import_stock(session, parsed(StockRow(line=7, sku="M-1", stock=0)), apply=True)
+    assert [v.stock for v in await all_variants(session)] == [3, 5]
+    assert report.errors[0].line == 7
+    assert "штрихкод" in report.errors[0].message
+
+
+async def test_changed_barcode_still_matches_by_sku(session, make_product):
+    """Один товар з цим артикулом: новий штрихкод — той самий товар, а не дублікат."""
+    await existing(make_product)
+    report = await import_stock(
+        session, parsed(StockRow(line=2, sku="K-1", barcode="777", name="Рюкзак Kite", stock=6, price=D("2399"))), apply=True
+    )
+    assert report.created_variants == 0
+    assert (await all_variants(session))[0].stock == 6

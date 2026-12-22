@@ -8,7 +8,7 @@ import enum
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -66,6 +66,9 @@ class Order(TimestampMixin, Base):
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     # Коли підтверджено оплату (платіжним сервісом або менеджером вручну).
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Продаж уже проведено в Торгсофті. Поки ні — імпорт залишків віднімає ці штуки від числа у файлі.
+    in_torgsoft: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", order_by="OrderItem.id"

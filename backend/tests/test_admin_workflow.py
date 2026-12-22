@@ -274,3 +274,25 @@ async def test_order_list_readable(admin_client, session, make_product):
     assert "21.12.2026 22:05" in r.text  # київський час, без секунд
     assert "921849" not in r.text
     assert 'class="badge' in r.text and "Оплачено" in r.text
+
+
+async def test_mark_orders_as_entered_in_torgsoft(admin_client, session, make_product):
+    p = await make_product("Термос", slug="t", variants=[{"price": D("500"), "stock": 3}])
+    order_id = (await paid_order(session, p.variants[0], 1)).id
+    await login(admin_client)
+
+    async def flag():
+        session.expire_all()
+        return (await session.get(Order, order_id)).in_torgsoft
+
+    r = await admin_client.get("/admin/order/list?torgsoft=no")
+    assert "10001" in r.text and "Проведено в Торгсофті" in r.text
+
+    r = await admin_client.post(f"/admin/order/action/torgsoft-done?pks={order_id}")
+    assert r.status_code == 303
+    assert "/admin/order/list" in r.headers["location"]
+    assert await flag() is True
+    assert ">10001<" not in (await admin_client.get("/admin/order/list?torgsoft=no")).text.replace("\n", "").replace(" ", "")
+
+    await admin_client.post(f"/admin/order/action/torgsoft-undo?pks={order_id}")
+    assert await flag() is False
