@@ -69,7 +69,7 @@ async def test_todo_counts(session, add_order, make_product):
 
     todo = {t.key: t.count for t in (await dashboard.collect(session, now=NOW)).todo}
     assert todo == {
-        "paid": 1, "processing": 1, "no_ttn": 1, "refund": 1, "torgsoft": 1, "unpaid": 1, "no_photo": 1, "hidden": 1,
+        "paid": 1, "processing": 1, "no_ttn": 1, "refund": 1, "confirm": 0, "torgsoft": 1, "unpaid": 1, "no_photo": 1, "hidden": 1,
     }
 
 

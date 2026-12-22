@@ -10,10 +10,15 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import OrderItem, OrderStatus, Variant
+from app.models import Order, OrderItem, OrderStatus, Variant
 
 # Статуси, за яких товар закріплено за покупцем (списано із залишку сайту).
 HELD = (OrderStatus.paid, OrderStatus.processing, OrderStatus.shipped, OrderStatus.completed)
+
+
+def holds(order: Order, status: str) -> bool:
+    """Чи закріплено товар за покупцем. При оплаті при отриманні — від самого оформлення."""
+    return status in HELD or (order.is_cod and status == OrderStatus.new)
 
 
 @dataclass

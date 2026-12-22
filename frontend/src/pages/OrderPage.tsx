@@ -4,7 +4,7 @@ import { ApiError, getJson, type OrderView } from '../api'
 import { PAYMENT, SHOP } from '../config'
 import { useRepeatOrder } from '../cart/useRepeatOrder'
 import { formatPrice } from '../lib/format'
-import { isReadyForPickup, statusText, statusTitle } from '../lib/orderStatus'
+import { isCod, isReadyForPickup, statusText, statusTitle } from '../lib/orderStatus'
 import { payOrder } from '../lib/payment'
 import { useTitle } from '../lib/useTitle'
 
@@ -60,6 +60,7 @@ export function OrderPage() {
   const waiting =
     returnedFromPayment &&
     order !== null &&
+    !isCod(order) &&
     order.status === 'new' &&
     !FAILED.has(order.payment_status ?? '') &&
     tries < POLL_TRIES
@@ -113,7 +114,8 @@ export function OrderPage() {
 
   const paid = order.status !== 'new' && order.status !== 'cancelled'
   const failed = FAILED.has(order.payment_status ?? '')
-  const canPay = order.status === 'new' && !waiting
+  const cod = isCod(order)
+  const canPay = order.status === 'new' && !waiting && !cod
 
   return (
     <div className="stack order-page">
@@ -139,6 +141,9 @@ export function OrderPage() {
           </p>
         ) : (
           paid && <p className="notice notice--ok">{paidNotice(order)}</p>
+        )}
+        {cod && order.status === 'new' && (
+          <p className="notice notice--ok">Дякуємо! Замовлення прийнято, платити зараз не потрібно.</p>
         )}
         {order.status === 'cancelled' && (
           <p className="notice">
@@ -219,6 +224,11 @@ export function OrderPage() {
           <span>Разом</span>
           <strong>{formatPrice(order.total)}</strong>
         </div>
+        {cod && order.status !== 'completed' && order.status !== 'cancelled' && (
+          <p>
+            Оплата: <strong>при отриманні</strong>
+          </p>
+        )}
         <h2>Доставка</h2>
         <p>
           {order.delivery.method === 'pickup'
@@ -238,6 +248,7 @@ function paidNotice(order: OrderView): string {
   if (isReadyForPickup(order)) return 'Замовлення зібрано — його можна забрати.'
   if (order.status === 'completed') return 'Дякуємо за покупку!'
   if (order.status === 'shipped') return 'Замовлення відправлено Новою Поштою.'
+  if (isCod(order) && order.status !== 'paid') return 'Замовлення підтверджено, ми його збираємо.'
   return "Дякуємо! Оплату отримано. Менеджер зв'яжеться з вами найближчим часом."
 }
 
@@ -245,12 +256,14 @@ function paidNotice(order: OrderView): string {
 function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
   if (order.status === 'cancelled' || order.status === 'completed') return null
   const pickup = order.delivery.method === 'pickup'
+  const cod = isCod(order)
   const sent = order.status === 'shipped' // відправлено або чекає на видачу
   return (
     <section className="panel stack stack--tight" aria-labelledby="next-title">
       <h2 id="next-title">Що далі</h2>
       <ol className="next-steps">
-        {!paid && (
+        {!paid && cod && <li>Менеджер зателефонує вам і підтвердить замовлення.</li>}
+        {!paid && !cod && (
           <li>
             Оплатіть замовлення карткою — після оплати ми почнемо його збирати. Неоплачене замовлення скасується через{' '}
             {SHOP.unpaidDays} дні.
@@ -260,14 +273,17 @@ function NextSteps({ order, paid }: { order: OrderView; paid: boolean }) {
           <>
             {!sent && <li>Ми зберемо замовлення й повідомимо, коли воно буде зібране.</li>}
             <li>
-              Заберіть його за адресою: {SHOP.pickupAddress}, {SHOP.hours}. Назвіть номер замовлення №{order.number}.
+              Заберіть його за адресою: {SHOP.pickupAddress}, {SHOP.hours}. Назвіть номер замовлення №{order.number}.{cod && ' Оплатите в магазині.'}
             </li>
           </>
         ) : (
           <>
-            {!sent && <li>Ми відправимо замовлення Новою Поштою {SHOP.shipping}.</li>}
+            {!sent && <li>Ми відправимо замовлення Новою Поштою{cod ? ' після підтвердження' : ` ${SHOP.shipping}`}.</li>}
             {!order.ttn && <li>Нова Пошта надішле SMS з номером накладної — за ним можна відстежувати посилку.</li>}
-            <li>Отримайте посилку у відділенні чи поштоматі з паспортом або кодом з застосунку.</li>
+            <li>
+              Отримайте посилку у відділенні чи поштоматі з паспортом або кодом з застосунку.
+              {cod && ' Там же оплатите замовлення.'}
+            </li>
           </>
         )}
       </ol>

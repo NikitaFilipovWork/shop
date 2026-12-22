@@ -46,6 +46,10 @@ class AlreadyPaid(Exception):
     pass
 
 
+class CashOnDelivery(Exception):
+    """Замовлення з оплатою при отриманні: онлайн не платять."""
+
+
 @dataclass
 class SoldOut(Exception):
     """Поки покупець збирався платити, товар розкупили: гроші за нього не беремо."""
@@ -107,6 +111,8 @@ async def start_payment(session: AsyncSession, order: Order) -> CheckoutForm | R
 
 
 def _check_can_pay(order: Order) -> None:
+    if order.is_cod:
+        raise CashOnDelivery
     if order.status != OrderStatus.new or order.paid_at is not None:
         raise AlreadyPaid
 

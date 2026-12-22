@@ -30,7 +30,7 @@ def test_production_settings_ok():
         ({"admin_password": "admin"}, "ADMIN_PASSWORD"),
         ({"site_url": "http://shop.example.ua"}, "SITE_URL"),
         ({"api_url": "http://localhost:8000"}, "API_URL"),
-        ({"mono_token": "", "payment_provider": "mono"}, "MONO_TOKEN"),
+        ({"mono_token": "", "payment_provider": "mono", "cash_on_delivery": False}, "MONO_TOKEN"),
         ({"payment_provider": "liqpay", "liqpay_sandbox": True, "liqpay_private_key": "k", "liqpay_public_key": "p"}, "LIQPAY_SANDBOX"),
         ({"debug": True}, "DEBUG"),
     ],

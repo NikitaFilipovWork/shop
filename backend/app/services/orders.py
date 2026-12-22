@@ -1,7 +1,7 @@
 """Створення замовлення.
 
 Ціни беремо з бази (не з браузера). Залишок перевіряємо, але не списуємо:
-списання — після оплати (див. services/payments.py).
+списання — після оплати (див. services/payments.py). Оплата при отриманні: резервуємо одразу.
 """
 
 import secrets
@@ -15,8 +15,14 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.models import Order, OrderItem, OrderStatus, Payment, Product, Variant
+from app.models.orders import PaymentMethod
 from app.schemas.orders import OrderIn, StockProblem
+from app.services import stock
 from app.services.payments import INVOICE_LIFETIME, PENDING_STATUSES
+
+
+class CashOnDeliveryOff(Exception):
+    """Оплату при отриманні вимкнено в налаштуваннях."""
 
 
 class NotEnoughStock(Exception):
@@ -29,6 +35,9 @@ def _variant_label(v: Variant) -> str:
 
 
 async def create_order(session: AsyncSession, data: OrderIn) -> Order:
+    if data.payment_method == "cod" and not settings.cash_on_delivery:
+        raise CashOnDeliveryOff
+
     wanted = Counter()
     for item in data.items:
         wanted[item.variant_id] += item.qty
@@ -60,6 +69,7 @@ async def create_order(session: AsyncSession, data: OrderIn) -> Order:
         customer_email=data.customer.email,
         comment=data.comment.strip(),
         delivery_method=data.delivery.method,
+        payment_method=data.payment_method,
         total=Decimal(0),
     )
     if data.delivery.method == "nova_poshta":
@@ -82,6 +92,14 @@ async def create_order(session: AsyncSession, data: OrderIn) -> Order:
             )
         )
     order.total = sum((i.price * i.qty for i in order.items), Decimal(0))
+
+    if order.is_cod and await stock.take(session, order.items):
+        # Між перевіркою і резервом товар забрав інший покупець.
+        problems = [
+            StockProblem(variant_id=i.variant_id, requested=i.qty, available=i.taken) for i in order.items if i.taken < i.qty
+        ]
+        await session.rollback()
+        raise NotEnoughStock(problems)
 
     session.add(order)
     await session.flush()
@@ -107,6 +125,7 @@ async def orders_to_remind(session: AsyncSession) -> list[Order]:
             select(Order)
             .where(
                 Order.status == OrderStatus.new,
+                Order.payment_method == PaymentMethod.online,
                 Order.paid_at.is_(None),
                 Order.reminded_at.is_(None),
                 Order.customer_email.is_not(None),
@@ -135,6 +154,7 @@ async def cancel_stale_orders(session: AsyncSession) -> list[Order]:
         await session.scalars(
             select(Order).where(
                 Order.status == OrderStatus.new,
+                Order.payment_method == PaymentMethod.online,
                 Order.paid_at.is_(None),
                 Order.created_at < border,
                 # Відкритий рахунок: покупець, можливо, саме зараз платить.

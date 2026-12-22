@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, postJson, type OrderCreated, type OrderRequest, type StockProblem } from '../api'
+import { ApiError, postJson, type OrderCreated, type OrderRequest, type PaymentMethod, type StockProblem } from '../api'
 import { useCart } from '../cart/CartContext'
 import { useCartSync } from '../cart/useCartSync'
 import { NovaPoshtaPicker, type NpChoice } from '../components/NovaPoshtaPicker'
@@ -11,6 +11,7 @@ import { loadCustomer, saveCustomer } from '../lib/customer'
 import { rememberOrder } from '../lib/myOrders'
 import { cityLabel } from '../lib/address'
 import { normalizeUaPhone } from '../lib/phone'
+import { usePaymentMethods } from '../lib/usePaymentMethods'
 import { useTitle } from '../lib/useTitle'
 
 type Errors = Partial<Record<'name' | 'phone' | 'email' | 'delivery' | 'form', string>>
@@ -28,6 +29,10 @@ export function CheckoutPage() {
   const [comment, setComment] = useState('')
   const [method, setMethod] = useState<'nova_poshta' | 'pickup'>(saved.method)
   const [np, setNp] = useState<NpChoice>(saved.np)
+  const methods = usePaymentMethods()
+  const [chosen, setChosen] = useState<PaymentMethod | null>(null)
+  // Поки покупець не обрав сам: карткою, а якщо онлайн-оплату ще не підключено — при отриманні.
+  const payment: PaymentMethod = chosen ?? (methods && !methods.online && methods.cod ? 'cod' : 'online')
   const [errors, setErrors] = useState<Errors>({})
   const [stockProblems, setStockProblems] = useState<StockProblem[]>([])
   const [sending, setSending] = useState(false)
@@ -71,6 +76,7 @@ export function CheckoutPage() {
               warehouse_ref: np.warehouse!.ref || null,
               warehouse_name: np.warehouse!.name.trim(),
             },
+      payment_method: payment,
       comment: comment.trim(),
       items: items.map((i) => ({ variant_id: i.variantId, qty: i.qty })),
     }
@@ -146,6 +152,33 @@ export function CheckoutPage() {
             {errors.delivery && <p className="error">{errors.delivery}</p>}
           </fieldset>
 
+          <fieldset className="panel form-section">
+            <legend>Оплата</legend>
+            {methods === null && <p className="muted">Завантаження…</p>}
+            <div className="delivery-options">
+              {methods?.online && (
+                <label className="option">
+                  <input type="radio" name="payment" checked={payment === 'online'} onChange={() => setChosen('online')} />
+                  <span>
+                    <strong>Карткою онлайн</strong>
+                    <span className="muted">Через {PAYMENT.name}: Visa, Mastercard, Apple Pay, Google Pay</span>
+                  </span>
+                </label>
+              )}
+              {methods?.cod && (
+                <label className="option">
+                  <input type="radio" name="payment" checked={payment === 'cod'} onChange={() => setChosen('cod')} />
+                  <span>
+                    <strong>При отриманні</strong>
+                    <span className="muted">
+                      {method === 'pickup' ? 'У магазині, коли забиратимете' : 'Коли забиратимете посилку. Перевізник бере комісію за переказ коштів'}
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
+          </fieldset>
+
           <div className="panel form-section">
             <div className="field">
               <label htmlFor="comment">Коментар до замовлення</label>
@@ -200,11 +233,11 @@ export function CheckoutPage() {
               </Link>
             </div>
           )}
-          <button type="submit" className="btn btn-buy" disabled={sending || items.some((i) => !isAvailable(i))}>
+          <button type="submit" className="btn btn-buy" disabled={sending || methods === null || items.some((i) => !isAvailable(i))}>
             {sending ? 'Надсилаємо…' : 'Підтвердити замовлення'}
           </button>
           <p className="muted small">
-            Далі — оплата карткою через {PAYMENT.name} (Visa, Mastercard, Apple Pay, Google Pay). Підтверджуючи замовлення, ви
+            {payment === 'online' ? `Далі — оплата карткою через ${PAYMENT.name}.` : 'Менеджер зателефонує, щоб підтвердити замовлення.'} Підтверджуючи замовлення, ви
             погоджуєтесь з <Link to="/offer">умовами оферти</Link>.
           </p>
         </aside>

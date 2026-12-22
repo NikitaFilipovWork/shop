@@ -31,6 +31,8 @@ async def create_order(
         raise HTTPException(status_code=429, detail="Забагато замовлень поспіль. Спробуйте за кілька хвилин.")
     try:
         order = await orders.create_order(session, data)
+    except orders.CashOnDeliveryOff:
+        raise HTTPException(status_code=422, detail="Оплата при отриманні зараз недоступна") from None
     except orders.NotEnoughStock as e:
         raise HTTPException(
             status_code=409,
@@ -68,6 +70,7 @@ async def get_order(session: Session, token: str, background: BackgroundTasks, c
     return OrderOut(
         number=order.number,
         status=order.status,
+        payment_method=order.payment_method,
         payment_status=payments.last_payment_status(order),
         total=order.total,
         items=[
@@ -112,6 +115,8 @@ async def start_payment(
             status_code=409,
             detail={"message": "Частини товарів уже немає в наявності", "items": e.items},
         ) from None
+    except payments.CashOnDelivery:
+        raise HTTPException(status_code=409, detail="Це замовлення оплачується при отриманні") from None
     except payments.AlreadyPaid:
         raise HTTPException(status_code=409, detail="Замовлення вже оплачено") from None
     if isinstance(form, payments.Redirect):

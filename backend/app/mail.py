@@ -89,6 +89,7 @@ def shipped_text(order: Order) -> str:
         f"Замовлення №{order.number} відправлено Новою Поштою.\n"
         f"Номер накладної (ТТН): {order.np_ttn}\n"
         f"Відстежити посилку: {track}\n\n"
+        f"{_to_pay(order)}"
         f"Відділення: {order.np_city_name}, {order.np_warehouse_name}\n"
         f"Статус замовлення: {_order_url(order)}\n" + _signature()
     )
@@ -104,7 +105,19 @@ def _unpaid_rule() -> str:
     return f"Якщо не оплатити замовлення протягом {settings.unpaid_order_days} дн. після оформлення, воно скасується автоматично.\n\n"
 
 
+def _to_pay(order: Order) -> str:
+    return f"До сплати при отриманні: {money(order.total)}\n\n" if order.is_cod and order.paid_at is None else ""
+
+
 def created_text(order: Order) -> str:
+    if order.is_cod:
+        return (
+            f"Вітаємо, {order.customer_name}!\n\n"
+            f"Замовлення №{order.number} прийнято — {money(order.total)}, оплата при отриманні.\n\n"
+            f"{_items(order)}\n\n"
+            "Менеджер зателефонує вам, щоб підтвердити замовлення.\n\n"
+            f"Статус замовлення: {_order_url(order)}\n" + _signature()
+        )
     return (
         f"Вітаємо, {order.customer_name}!\n\n"
         f"Замовлення №{order.number} прийнято — {money(order.total)}.\n\n"
@@ -131,6 +144,7 @@ def ready_text(order: Order) -> str:
         f"Вітаємо, {order.customer_name}!\n\n"
         f"Замовлення №{order.number} зібрано, його можна забрати в магазині. Назвіть номер замовлення.\n\n"
         f"{_items(order)}\n\n"
+        f"{_to_pay(order)}"
         f"Адреса й години роботи: {settings.site_url.rstrip('/')}/contacts\n"
         f"Статус замовлення: {_order_url(order)}\n" + _signature()
     )

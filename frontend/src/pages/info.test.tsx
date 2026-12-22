@@ -35,7 +35,7 @@ describe('інформаційні сторінки', () => {
     await screen.findByRole('heading', { level: 1, name: 'Доставка і оплата' })
     expect(screen.getAllByText(/Нова Пошта/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Самовивіз/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/monobank/).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/monobank/)).length).toBeGreaterThan(0)
     expect(screen.queryByText(/LiqPay/)).not.toBeInTheDocument()
   })
 

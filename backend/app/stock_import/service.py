@@ -15,8 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Category, Order, OrderItem, Product, Variant
-from app.services.stock import HELD
+from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.stock_import.parser import ParsedFile, RowError, StockRow
 from app.text import slugify
 
@@ -237,7 +236,7 @@ async def _site_sales(session: AsyncSession) -> dict[int, Reserved]:
         select(Variant, OrderItem.taken, Order.number)
         .join(OrderItem, OrderItem.variant_id == Variant.id)
         .join(Order, Order.id == OrderItem.order_id)
-        .where(Order.in_torgsoft.is_(False), Order.status.in_(HELD), OrderItem.taken > 0)
+        .where(Order.in_torgsoft.is_(False), Order.status != OrderStatus.cancelled, OrderItem.taken > 0)
         .options(selectinload(Variant.product))
         .order_by(Variant.id, Order.number)
     )

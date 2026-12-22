@@ -117,6 +117,7 @@ export function installFakeApi(overrides: Handler = () => undefined) {
       return respond({ items, total: items.length, page: 1, page_size: 24 })
     }
     if (path === '/api/products/riukzak-kite') return respond(backpackDetail)
+    if (path === '/api/payments/methods') return respond({ online: true, cod: true })
     if (path === '/api/np/cities') return respond(npCities.filter((c) => c.name.startsWith(url.searchParams.get('q') ?? '')))
     if (path === '/api/np/warehouses') return respond(npWarehouses)
     if (path === '/api/orders' && req.method === 'POST') return respond(createdOrder, 201)

@@ -62,6 +62,7 @@ describe('оформлення замовлення', () => {
         warehouse_ref: 'wh-1',
         warehouse_name: 'Відділення №1: вул. Пирогівський шлях, 135',
       },
+      payment_method: 'online',
       comment: '',
       items: [{ variant_id: 11, qty: 2 }],
     })

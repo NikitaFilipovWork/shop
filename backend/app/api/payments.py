@@ -11,13 +11,20 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_session
+from app.schemas.orders import PaymentMethodsOut
 from app.services import payments
 from app.services.after_payment import announce
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("/methods")
+async def methods() -> PaymentMethodsOut:
+    return PaymentMethodsOut(online=settings.online_payment, cod=settings.cash_on_delivery)
 
 
 @router.post("/liqpay/callback")

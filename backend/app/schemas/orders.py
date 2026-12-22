@@ -67,6 +67,7 @@ class OrderItemIn(BaseModel):
 class OrderIn(BaseModel):
     customer: CustomerIn
     delivery: DeliveryIn
+    payment_method: Literal["online", "cod"] = "online"
     comment: str = Field("", max_length=1000)
     items: list[OrderItemIn] = Field(min_length=1, max_length=50)
 
@@ -95,6 +96,7 @@ class DeliveryOut(BaseModel):
 class OrderOut(BaseModel):
     number: str
     status: str
+    payment_method: str = "online"
     # Статус останньої спроби оплати LiqPay (None — ще не платили).
     payment_status: str | None = None
     total: Money
@@ -107,6 +109,13 @@ class StockProblem(BaseModel):
     variant_id: int
     requested: int
     available: int
+
+
+class PaymentMethodsOut(BaseModel):
+    """Які способи оплати зараз доступні покупцю."""
+
+    online: bool
+    cod: bool
 
 
 class CheckoutFormOut(BaseModel):

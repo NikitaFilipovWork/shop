@@ -34,8 +34,18 @@ ORDER_STATUS_LABELS = {
 }
 
 
-def status_label(status: str, delivery_method: str) -> str:
+class PaymentMethod(enum.StrEnum):
+    online = "online"
+    cod = "cod"  # при отриманні: у магазині або накладений платіж
+
+
+PAYMENT_METHOD_LABELS = {PaymentMethod.online: "Онлайн", PaymentMethod.cod: "При отриманні"}
+
+
+def status_label(status: str, delivery_method: str, payment_method: str = PaymentMethod.online) -> str:
     """Самовивіз не «відправляють»: той самий крок означає «готове до видачі»."""
+    if status == OrderStatus.new and payment_method == PaymentMethod.cod:
+        return "Нове, підтвердити"
     if status == OrderStatus.shipped and delivery_method == DeliveryMethod.pickup:
         return "Готове до видачі"
     return ORDER_STATUS_LABELS.get(status, status)
@@ -71,6 +81,7 @@ class Order(TimestampMixin, Base):
     np_warehouse_name: Mapped[str | None] = mapped_column(String(300))
 
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    payment_method: Mapped[str] = mapped_column(String(10), default=PaymentMethod.online, server_default="online")
     # Коли підтверджено оплату (платіжним сервісом або менеджером вручну).
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -86,6 +97,10 @@ class Order(TimestampMixin, Base):
     payments: Mapped[list["Payment"]] = relationship(  # noqa: F821
         back_populates="order", cascade="all, delete-orphan", order_by="Payment.id"
     )
+
+    @property
+    def is_cod(self) -> bool:
+        return self.payment_method == PaymentMethod.cod
 
     @property
     def delivery_text(self) -> str:

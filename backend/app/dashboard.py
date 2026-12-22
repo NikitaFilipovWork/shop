@@ -24,6 +24,9 @@ NEEDS_REFUND = (Payment.status == "success") & (
 HIDDEN_IN_STOCK = Product.is_published.is_(False) & Product.variants.any(Variant.stock > 0)
 NO_PHOTO = Product.is_published.is_(True) & ~Product.images.any()
 
+TO_CONFIRM = (Order.status == OrderStatus.new) & (Order.payment_method == "cod")
+UNPAID = (Order.status == OrderStatus.new) & (Order.payment_method == "online")
+
 SALES_DAYS = 30
 RESTOCK_DAYS = 14  # радимо замовити, якщо залишку не вистачить на два тижні
 
@@ -105,13 +108,15 @@ async def _count(session: AsyncSession, model, condition: ColumnElement[bool]) -
 async def _todo(session: AsyncSession) -> list[Todo]:
     plan = [
         ("refund", "Повернути гроші покупцям", "/admin/payment/list?refund=yes", Payment, NEEDS_REFUND, True),
+        ("confirm", "Підтвердити по телефону (оплата при отриманні)", "/admin/order/list?status=new&payment=cod", Order,
+         TO_CONFIRM, True),
         ("paid", "Зібрати замовлення (оплачені)", "/admin/order/list?status=paid", Order, Order.status == OrderStatus.paid, True),
         ("processing", "Відправити або видати зібране", "/admin/order/list?status=processing", Order,
          Order.status == OrderStatus.processing, False),
         ("no_ttn", "Вписати ТТН: відправлено без накладної", "/admin/order/list?ttn=none", Order, NO_TTN, False),
         ("torgsoft", "Провести продажі в Торгсофті", "/admin/order/list?torgsoft=no", Order, NOT_IN_TORGSOFT, False),
-        ("unpaid", "Чекають на оплату (можна зателефонувати)", "/admin/order/list?status=new", Order,
-         Order.status == OrderStatus.new, False),
+        ("unpaid", "Чекають на оплату (можна зателефонувати)", "/admin/order/list?status=new&payment=online", Order,
+         UNPAID, False),
         ("no_photo", "Додати фото: товари на сайті без фото", "/admin/product/list?is_published=true&photos=none", Product,
          NO_PHOTO, False),
         ("hidden", "Показати на сайті: є на складі, але приховані", "/admin/product/list?is_published=false&stock=in", Product,

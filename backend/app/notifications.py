@@ -19,8 +19,9 @@ def _admin_link(order: Order) -> str:
 
 
 def new_order(order: Order) -> str:
+    todo = "оплата при отриманні. Зателефонуйте й підтвердьте" if order.is_cod else "очікує оплати"
     lines = [
-        f"🛒 <b>Нове замовлення №{order.number}</b> — {money(order.total)}, очікує оплати",
+        f"🛒 <b>Нове замовлення №{order.number}</b> — {money(order.total)}, {todo}",
         "",
         f"{escape(order.customer_name)}, {escape(order.customer_phone)}",
         escape(order.delivery_text),

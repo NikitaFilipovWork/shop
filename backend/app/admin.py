@@ -25,7 +25,7 @@ from app import dashboard, mail, media, notifications, photos, publish, ratelimi
 from app.config import Settings, settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, StockAlert, Variant
-from app.models.orders import ORDER_STATUS_LABELS, status_label
+from app.models.orders import ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, status_label
 from app.models.payments import PAYMENT_STATUS_LABELS
 from app.services import stock
 from app.stock_import.parser import ImportFormatError, parse, read_rows
@@ -297,9 +297,13 @@ def _kyiv_time(model, attr) -> str:
 
 
 def _status_label(model, _attr) -> Markup:
-    label = status_label(model.status, model.delivery_method)
+    label = status_label(model.status, model.delivery_method, model.payment_method)
     color = STATUS_COLORS.get(model.status, "secondary")
     return Markup('<span class="badge bg-{} text-{}-fg">{}</span>').format(color, color, label)
+
+
+def _method_label(model, _attr) -> str:
+    return PAYMENT_METHOD_LABELS.get(model.payment_method, model.payment_method)
 
 
 def _delivery_label(model, _attr) -> str:
@@ -322,6 +326,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.created_at,
         Order.status,
         Order.total,
+        Order.payment_method,
         Order.customer_name,
         Order.customer_phone,
         Order.delivery_method,
@@ -334,6 +339,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.number,
         Order.created_at,
         Order.status,
+        Order.payment_method,
         Order.paid_at,
         Order.payments,
         Order.customer_name,
@@ -350,6 +356,11 @@ class OrderAdmin(ModelView, model=Order):
     column_filters = [
         ChoiceFilter("Статус", "status", {k.value: (v, Order.status == k.value) for k, v in ORDER_STATUS_LABELS.items()}),
         ChoiceFilter(
+            "Спосіб оплати",
+            "payment",
+            {k.value: (v, Order.payment_method == k.value) for k, v in PAYMENT_METHOD_LABELS.items()},
+        ),
+        ChoiceFilter(
             "Доставка",
             "delivery",
             {"nova_poshta": ("Нова Пошта", Order.delivery_method == "nova_poshta"), "pickup": ("Самовивіз", Order.delivery_method == "pickup")},
@@ -365,11 +376,13 @@ class OrderAdmin(ModelView, model=Order):
         ChoiceFilter("ТТН", "ttn", {"none": ("Відправлено без ТТН", dashboard.NO_TTN)}),
     ]
     column_formatters = {
+        Order.payment_method: _method_label,
         Order.status: _status_label,
         Order.delivery_method: _delivery_label,
         Order.created_at: _kyiv_time,
     }
     column_formatters_detail = {
+        Order.payment_method: _method_label,
         Order.status: _status_label,
         Order.delivery_method: _delivery_label,
         Order.created_at: _kyiv_time,
@@ -391,6 +404,7 @@ class OrderAdmin(ModelView, model=Order):
         Order.number: "Номер",
         Order.created_at: "Створено",
         Order.status: "Статус",
+        Order.payment_method: "Спосіб оплати",
         Order.paid_at: "Оплачено о",
         Order.payments: "Спроби оплати",
         Order.customer_name: "Покупець",
@@ -434,15 +448,18 @@ class OrderAdmin(ModelView, model=Order):
         items = list(await session.scalars(select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id)))
         if new == OrderStatus.cancelled:
             await stock.give_back(session, items)  # товар повертається в залишок
-        elif new in stock.HELD and order.status not in stock.HELD:
-            notes = []
-            if order.paid_at is None:
-                order.paid_at = datetime.now(UTC)
-                notes.append(f"Оплату відмічено вручну {datetime.now(KYIV):%d.%m.%Y %H:%M}")
+            return
+        notes = []
+        # При оплаті при отриманні гроші приходять наприкінці: «Комплектується» й «Відправлено» — ще не оплачено.
+        got_money = new in (OrderStatus.paid, OrderStatus.completed) if order.is_cod else new in stock.HELD
+        if got_money and order.paid_at is None:
+            order.paid_at = datetime.now(UTC)
+            notes.append(f"Оплату відмічено вручну {datetime.now(KYIV):%d.%m.%Y %H:%M}")
+        if stock.holds(order, new) and not stock.holds(order, order.status):
             if shortages := await stock.take(session, items):
                 notes.append(stock.shortage_note(shortages))
-            for note in notes:
-                data["manager_note"] = stock.add_note(data.get("manager_note"), note)
+        for note in notes:
+            data["manager_note"] = stock.add_note(data.get("manager_note"), note)
 
     async def after_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
         new = getattr(request.state, "new_status", None)

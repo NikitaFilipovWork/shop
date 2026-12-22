@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # Через скільки днів неоплачене замовлення скасовується само (0 — ніколи).
     unpaid_order_days: int = 3
 
+    # Оплата при отриманні. false — лише онлайн.
+    cash_on_delivery: bool = True
+
     # Пошта для листів покупцю (оплату отримано, відправлено з ТТН). Порожній SMTP_HOST = вимкнено.
     smtp_host: str = ""
     smtp_port: int = 465  # 465 — SSL, 587 — STARTTLS
@@ -63,6 +66,13 @@ class Settings(BaseSettings):
     vivat_url: str = "https://cc.vivat.in.ua"
     # Шукати фото на Vivat автоматично після «Застосувати» в імпорті залишків.
     vivat_photos: bool = True
+
+    @property
+    def online_payment(self) -> bool:
+        """Чи вписано ключі обраного платіжного сервісу."""
+        if self.payment_provider == "liqpay":
+            return bool(self.liqpay_public_key and self.liqpay_private_key)
+        return bool(self.mono_token)
 
 
 DEFAULT_SECRET = "dev-secret-change-me"
@@ -80,12 +90,14 @@ def production_problems(s: Settings) -> list[str]:
     for name, url in (("SITE_URL", s.site_url), ("API_URL", s.api_url)):
         if not url.startswith("https://") or "localhost" in url:
             problems.append(f"{name}: має бути адреса сайту з https://")
-    if s.payment_provider == "mono" and not s.mono_token:
+    # Без ключів банку можна працювати, якщо є оплата при отриманні. Вписали лише один ключ LiqPay — це помилка.
+    if s.payment_provider == "mono" and not s.mono_token and not s.cash_on_delivery:
         problems.append("MONO_TOKEN: без токена monobank покупці не зможуть оплатити")
     if s.payment_provider == "liqpay":
-        if not (s.liqpay_public_key and s.liqpay_private_key):
+        one_key = bool(s.liqpay_public_key) != bool(s.liqpay_private_key)
+        if one_key or not (s.online_payment or s.cash_on_delivery):
             problems.append("LIQPAY_PUBLIC_KEY / LIQPAY_PRIVATE_KEY: без ключів оплата не працює")
-        if s.liqpay_sandbox:
+        if s.liqpay_sandbox and s.online_payment:
             problems.append("LIQPAY_SANDBOX: увімкнено тестовий режим — гроші не списуватимуться")
     if s.debug:
         problems.append("DEBUG: вимкніть на справжньому сайті")

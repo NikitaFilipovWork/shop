@@ -79,6 +79,9 @@ export async function postJson<T>(path: string, data: unknown): Promise<T> {
 export type NpCity = { ref: string; name: string; area: string }
 export type NpWarehouse = { ref: string; name: string; number: string; kind: 'branch' | 'postomat' | 'other' }
 
+/** online — карткою на сайті, cod — при отриманні. */
+export type PaymentMethod = 'online' | 'cod'
+
 export type OrderRequest = {
   customer: { name: string; phone: string; email: string | null }
   delivery:
@@ -91,6 +94,7 @@ export type OrderRequest = {
         warehouse_ref: string | null
         warehouse_name: string
       }
+  payment_method: PaymentMethod
   comment: string
   items: { variant_id: number; qty: number }[]
 }
@@ -99,6 +103,7 @@ export type StockProblem = { variant_id: number; requested: number; available: n
 export type OrderView = {
   number: string
   status: string
+  payment_method?: PaymentMethod
   /** Остання спроба оплати: null — ще не платили, created — рахунок створено, success/sandbox, failure/error/expired… */
   payment_status: string | null
   total: number

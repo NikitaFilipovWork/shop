@@ -256,14 +256,17 @@ describe('липка кнопка покупки', () => {
   it('зʼявляється, коли основна кнопка «Купити» пішла з екрана', async () => {
     const { installFakeApi, backpackDetail } = await import('../test/fakeApi')
     const { renderApp } = await import('../test/render')
-    const { screen, act, within } = await import('@testing-library/react')
+    const { screen, act, waitFor, within } = await import('@testing-library/react')
     const userEvent = (await import('@testing-library/user-event')).default
     let notify: (entries: { isIntersecting: boolean }[]) => void = () => {}
+    let observing = false
     class FakeIO {
       constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
         notify = cb
       }
-      observe() {}
+      observe() {
+        observing = true
+      }
       disconnect() {}
     }
     vi.stubGlobal('IntersectionObserver', FakeIO)
@@ -272,6 +275,7 @@ describe('липка кнопка покупки', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('region', { name: 'Швидка покупка' })).not.toBeInTheDocument()
 
+    await waitFor(() => expect(observing).toBe(true)) // ефект сторінки міг ще не виконатися
     act(() => notify([{ isIntersecting: false }]))
     const bar = screen.getByRole('region', { name: 'Швидка покупка' })
     expect(within(bar).getAllByText(/₴/).length).toBeGreaterThan(0)
