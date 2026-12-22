@@ -41,7 +41,7 @@ def new_order(order: Order) -> str:
     return "\n".join(lines)
 
 
-def order_paid(order: Order) -> str:
+def order_paid(order: Order, shortages: list | None = None) -> str:
     # Тестовий режим буває лише в LiqPay; для monobank тестовий чи бойовий — визначає сам токен.
     mode = " (тестовий режим)" if settings.payment_provider == "liqpay" and settings.liqpay_sandbox else ""
     return "\n".join(
@@ -49,6 +49,8 @@ def order_paid(order: Order) -> str:
             f"✅ <b>Оплачено замовлення №{order.number}</b> — {money(order.total)}{mode}",
             f"{escape(order.customer_name)}, {escape(order.customer_phone)}",
             escape(_delivery(order)),
+            *(["", "⚠️ <b>Не вистачає на складі</b> (продали, поки покупець платив):"] if shortages else []),
+            *(f"• {escape(str(s))}" for s in shortages or []),
             "",
             _admin_link(order),
         ]

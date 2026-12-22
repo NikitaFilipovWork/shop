@@ -207,7 +207,7 @@ async def test_change_order_status(admin_client, session, make_product):
 
     session.expire_all()
     saved = await session.get(Order, oid)
-    assert saved.manager_note == "ТТН 20450000000000"
+    assert saved.manager_note.startswith("ТТН 20450000000000")
     assert saved.comment == ""  # коментар покупця не зачеплено
 
 

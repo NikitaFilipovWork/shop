@@ -6,6 +6,7 @@
 
 import base64
 import secrets
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ from app.db import SessionLocal
 from app.models import Category, Order, OrderItem, OrderStatus, Payment, Product, ProductImage, Variant
 from app.models.orders import ORDER_STATUS_LABELS
 from app.models.payments import PAYMENT_STATUS_LABELS
+from app.services import stock
 from app.stock_import.parser import ImportFormatError, parse, read_rows
 from app.stock_import.service import import_stock
 
@@ -381,23 +383,29 @@ class OrderAdmin(ModelView, model=Order):
         if len(ttn) > 20:
             raise ModelValidationError(np_ttn="ТТН Нової Пошти — 14 цифр (для міжнародних — до 20)")
         data["np_ttn"] = ttn or None
-        # Оплачене замовлення скасували — товар повертається в залишок (його списали при оплаті).
-        # Повернули скасування — списуємо знову. Лише на переході статусу, щоб не рахувати двічі.
         new = data.get("status")
         # Лист покупцю «відправлено» — лише в момент зміни статусу на «Відправлено» (після збереження).
         request.state.just_shipped = new == OrderStatus.shipped and model.status != OrderStatus.shipped
-        if session is None or model.paid_at is None or new is None or new == model.status:
-            return
+        if session is not None and new is not None and new != model.status:
+            await self._change_status(session, model, new, data)
+
+    async def _change_status(self, session, order: Order, new: str, data: dict) -> None:
+        """Залишок рухаємо лише на переході статусу, щоб не порахувати двічі."""
+        if new == OrderStatus.new and order.paid_at is not None:
+            # Форму відкрили, поки замовлення було новим, а покупець тим часом заплатив.
+            raise ModelValidationError(status="Замовлення вже оплачено. Оновіть сторінку й змініть статус ще раз")
+        items = list(await session.scalars(select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id)))
         if new == OrderStatus.cancelled:
-            sign = 1
-        elif model.status == OrderStatus.cancelled:
-            sign = -1
-        else:
-            return
-        items = await session.scalars(select(OrderItem).where(OrderItem.order_id == model.id))
-        qty = {i.variant_id: i.qty for i in items if i.variant_id is not None}
-        for variant in await session.scalars(select(Variant).where(Variant.id.in_(qty)).order_by(Variant.id)):
-            variant.stock = max(0, variant.stock + sign * qty[variant.id])
+            await stock.give_back(session, items)  # товар повертається в залишок
+        elif new in stock.HELD and order.status not in stock.HELD:
+            notes = []
+            if order.paid_at is None:
+                order.paid_at = datetime.now(UTC)
+                notes.append(f"Оплату відмічено вручну {datetime.now(KYIV):%d.%m.%Y %H:%M}")
+            if shortages := await stock.take(session, items):
+                notes.append(stock.shortage_note(shortages))
+            for note in notes:
+                data["manager_note"] = stock.add_note(data.get("manager_note"), note)
 
     async def after_model_change(self, data: dict, model: Order, is_created: bool, request: Request, session=None) -> None:
         if getattr(request.state, "just_shipped", False) and model.np_ttn:

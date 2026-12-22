@@ -177,7 +177,7 @@ async def paid_order(session, variant: Variant, qty: int, status="paid") -> Orde
         total=variant.price * qty,
         paid_at=datetime.now(UTC),
     )
-    order.items.append(OrderItem(variant_id=variant.id, product_name="Т", price=variant.price, qty=qty))
+    order.items.append(OrderItem(variant_id=variant.id, product_name="Т", price=variant.price, qty=qty, taken=0 if status == "new" else qty))
     session.add(order)
     await session.commit()
     return order

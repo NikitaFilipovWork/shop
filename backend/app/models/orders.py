@@ -64,7 +64,7 @@ class Order(TimestampMixin, Base):
     np_warehouse_name: Mapped[str | None] = mapped_column(String(300))
 
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    # Коли LiqPay підтвердив оплату. Заодно позначка «залишок уже списано».
+    # Коли підтверджено оплату (платіжним сервісом або менеджером вручну).
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     items: Mapped[list["OrderItem"]] = relationship(
@@ -90,6 +90,8 @@ class OrderItem(Base):
     torgsoft_id: Mapped[int | None] = mapped_column(Integer)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     qty: Mapped[int] = mapped_column(Integer)
+    # Скільки штук справді списано із залишку сайту (0 — ще не списували або вже повернули).
+    taken: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     order: Mapped[Order] = relationship(back_populates="items")
 

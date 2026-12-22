@@ -9,7 +9,7 @@
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -19,11 +19,13 @@ from sqlalchemy.orm import selectinload
 
 from app import liqpay, monopay
 from app.config import settings
-from app.models import Order, OrderStatus, Payment, Variant
+from app.models import Order, OrderStatus, Payment
+from app.services import stock
 
 log = logging.getLogger(__name__)
 
 PAID_STATUSES = {"success"}
+REFUND_STATUSES = {"reversed"}
 
 
 class PaymentsDisabled(Exception):
@@ -50,6 +52,7 @@ class CallbackResult:
     payment: Payment | None = None
     newly_paid: bool = False  # замовлення щойно стало оплаченим
     problem: bool = False  # гроші прийшли, але щось не так — треба розібратися
+    shortages: list[stock.Shortage] = field(default_factory=list)  # оплачено, але на складі вже немає
 
 
 @dataclass
@@ -343,28 +346,24 @@ async def _apply(
             payment.error = "Повторна оплата вже оплаченого замовлення: потрібно повернути кошти покупцю"
             result.problem = True
         else:
-            await _mark_paid(session, order)
+            result.shortages = await _mark_paid(session, order)
             result.newly_paid = True
+    elif was_paid and status in REFUND_STATUSES:
+        payment.error = "Кошти повернуто покупцю. Якщо товар не відправляєте — скасуйте замовлення: він повернеться в залишок"
+        result.problem = True
 
     await session.commit()
     return result
 
 
-async def _mark_paid(session: AsyncSession, order: Order) -> None:
+async def _mark_paid(session: AsyncSession, order: Order) -> list[stock.Shortage]:
     order.status = OrderStatus.paid
     order.paid_at = datetime.now(UTC)
-    qty = {i.variant_id: i.qty for i in order.items if i.variant_id is not None}
-    # Блокуємо рядки завжди в порядку id, щоб дві одночасні оплати не заблокували одна одну.
-    variants = await session.scalars(
-        select(Variant)
-        .where(Variant.id.in_(qty))
-        .order_by(Variant.id)
-        .with_for_update()
-    )
-    for variant in variants:
-        # Товар могли продати в магазині, поки покупець платив: у мінус не йдемо,
-        # менеджер побачить оплачене замовлення і вирішить, що робити.
-        variant.stock = max(0, variant.stock - qty[variant.id])
+    # Товар могли продати в магазині, поки покупець платив: у мінус не йдемо, менеджер дізнається про нестачу.
+    shortages = await stock.take(session, order.items)
+    if shortages:
+        order.manager_note = stock.add_note(order.manager_note, stock.shortage_note(shortages))
+    return shortages
 
 
 def last_payment_status(order: Order) -> str | None:

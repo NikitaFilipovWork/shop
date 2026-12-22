@@ -106,6 +106,8 @@ async def cancel_stale_orders(session: AsyncSession) -> int:
             select(Order).where(
                 Order.status == OrderStatus.new, Order.paid_at.is_(None), Order.created_at < border
             )
+            # Якщо саме зараз обробляється оплата цього замовлення — не чіпаємо (наступного разу).
+            .with_for_update(skip_locked=True)
         )
     )
     for order in stale:

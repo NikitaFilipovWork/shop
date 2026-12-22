@@ -23,7 +23,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 def _notify(background: BackgroundTasks, result: payments.CallbackResult) -> None:
     # Сповіщення — після відповіді платіжному сервісу, щоб повільний Telegram її не затримував.
     if result.newly_paid:
-        background.add_task(telegram.notify, notifications.order_paid(result.order))
+        background.add_task(telegram.notify, notifications.order_paid(result.order, result.shortages))
         background.add_task(mail.order_paid, result.order)
     elif result.problem:
         background.add_task(
