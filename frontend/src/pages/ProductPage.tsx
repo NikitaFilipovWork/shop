@@ -19,6 +19,9 @@ function variantNames(variants: Variant[]) {
   const showSize = sizes.size > 1
   return (v: Variant) => [v.color, showSize ? v.size : null].filter(Boolean).join(' / ') || v.sku || `Варіант ${v.id}`
 }
+/** Вбудовуємо лише YouTube: інше посилання (помилка в адмінці) просто не показуємо. */
+const youtubeId = (url: string | null) =>
+  url?.match(/^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/)?.[1] ?? null
 const fullLabel = (v: Variant) => [v.color, v.size].filter(Boolean).join(' / ')
 
 export function ProductPage() {
@@ -51,6 +54,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   const variant = product.variants.find((v) => v.id === selectedId) ?? firstAvailable
   const name = variantNames(product.variants)
   const image = product.images.find((i) => i.variant_id === variant.id) ?? product.images[0]
+  const video = youtubeId(product.video_url)
   const discount = discountPercent(variant.price, variant.old_price)
   const inCart = items.some((i) => i.variantId === variant.id)
   useEffect(() => rememberViewed(product.id), [product.id])
@@ -161,6 +165,25 @@ function ProductView({ product }: { product: ProductDetail }) {
           )}
         </div>
       </div>
+
+      {video && (
+        <section className="panel">
+          <h2>Відео</h2>
+          <iframe
+            className="video"
+            src={`https://www.youtube-nocookie.com/embed/${video}`}
+            title={`Відео: ${product.name}`}
+            loading="lazy"
+            allow="encrypted-media; picture-in-picture; fullscreen"
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+          <p>
+            <a href={`https://www.youtube.com/watch?v=${video}`} target="_blank" rel="noreferrer">
+              Дивитися на YouTube
+            </a>
+          </p>
+        </section>
+      )}
       <Benefits />
       <Related slug={product.slug} />
       <RecentlyViewed exclude={product.id} />
@@ -185,7 +208,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   )
 }
 
-/** Таблиця характеристик — те, що в Торгсофті є про товар. */
+/** Таблиця характеристик — дані з Торгсофту, далі характеристики з Vivat. */
 function Specs({ product, variant }: { product: ProductDetail; variant: Variant }) {
   const rows: [string, string][] = []
   if (product.brand) rows.push(['Бренд', product.brand])
@@ -193,13 +216,16 @@ function Specs({ product, variant }: { product: ProductDetail; variant: Variant 
   if (variant.color) rows.push(['Колір', variant.color])
   if (variant.size) rows.push(["Об'єм / розмір", variant.size])
   if (variant.sku) rows.push(['Артикул', variant.sku])
+  // Те, що вже показали з наших даних (бренд, колір…), вдруге не повторюємо.
+  const shown = new Set(rows.map(([k]) => k.toLowerCase()))
+  for (const s of product.specs) if (!shown.has(s.name.toLowerCase())) rows.push([s.name, s.value])
   if (rows.length === 0) return null
   return (
     <section aria-labelledby="specs-title">
       <h2 id="specs-title">Характеристики</h2>
       <dl className="specs">
-        {rows.map(([k, v]) => (
-          <div key={k} className="specs__row">
+        {rows.map(([k, v], i) => (
+          <div key={i} className="specs__row">
             <dt>{k}</dt>
             <dd>{v}</dd>
           </div>

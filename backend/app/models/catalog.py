@@ -10,6 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -69,8 +70,16 @@ class Product(TimestampMixin, Base):
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
 
     torgsoft_model_id: Mapped[int | None] = mapped_column(Integer, unique=True)
-    # Коли шукали фото на Vivat. Пусто — ще не шукали (новий товар), автоматичний пошук його візьме.
+    # Характеристики для таблиці на сторінці товару: [{"name": "Вага, г", "value": "790"}, ...]
+    specs: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list, server_default="[]")
+    video_url: Mapped[str | None] = mapped_column(String(300))  # відео на YouTube
+
+    # Коли шукали фото на Vivat (показуємо «не знайдено» лише для тих, кого вже шукали).
     photo_search_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Коли шукали дані на Vivat. Пусто — ще не шукали (новий товар), автоматичний пошук його візьме.
+    vivat_info_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Сторінка товару на Vivat; пусто — не знайшли.
+    vivat_url: Mapped[str | None] = mapped_column(String(300))
 
     category: Mapped[Category | None] = relationship(back_populates="products")
     variants: Mapped[list["Variant"]] = relationship(

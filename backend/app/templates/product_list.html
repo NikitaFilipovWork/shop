@@ -1,11 +1,12 @@
 {% extends "sqladmin/list.html" %}
 {% block model_menu_bar %}
 <div class="ms-3 d-inline-block">
-  <a href="{{ url_for('admin:view-publish_all') }}" class="btn btn-success">Показати всі на сайті</a>
+  <a href="{{ url_for('admin:view-publish') }}" class="btn btn-success">Додати на сайт</a>
+  <a href="{{ url_for('admin:view-publish_all') }}" class="btn">Показати всі на сайті</a>
 </div>
 <form method="post" action="{{ url_for('admin:view-vivat_photos') }}" class="ms-3 d-inline-block">
   <button class="btn btn-info" type="submit" name="action" value="retry"
-    title="Шукає на Vivat за артикулом фото для всіх товарів, у яких їх немає">Знайти фото</button>
+    title="Шукає на Vivat за артикулом фото й дані для всіх товарів, у яких їх немає">Знайти фото</button>
 </form>
 {{ super() }}
 {% endblock %}

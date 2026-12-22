@@ -23,6 +23,22 @@ async def test_categories_sorted_by_sort_order(client, make_category: MakeCatego
     assert r.json()[0] == {"id": r.json()[0]["id"], "name": "Рюкзаки", "slug": "riukzaky", "parent_id": None}
 
 
+async def test_categories_without_visible_products_are_hidden(client, make_category, make_product):
+    await make_category("Порожня", "porozhnia")
+    await make_product("Прихований", category=await make_category("Таймери", "taimery"), is_published=False)
+
+    assert (await client.get("/api/categories")).json() == []
+
+
+async def test_product_detail_has_specs_and_video(client, make_product):
+    await make_product("Пенал", slug="penal", specs=[{"name": "Вага, г", "value": "90"}], video_url="https://www.youtube.com/watch?v=JMey_GsJAs4")
+
+    body = (await client.get("/api/products/penal")).json()
+
+    assert body["specs"] == [{"name": "Вага, г", "value": "90"}]
+    assert body["video_url"] == "https://www.youtube.com/watch?v=JMey_GsJAs4"
+
+
 # ---------- Список товаров ----------
 
 

@@ -326,6 +326,13 @@ a:hover {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Категорій може бути багато (групи з Vivat): на комп'ютері — у кілька рядків, на телефоні — гортаються */
+@media (min-width: 900px) {
+  .header__nav-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
 .header__nav a {
   color: #fff;
   padding: 12px 0;
@@ -921,6 +928,14 @@ a:hover {
 .cart__item--out .cart__thumb img,
 .cart__item--out .cart__name a {
   opacity: 0.6;
+}
+.video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 10px;
 }
 .product__info {
   display: flex;

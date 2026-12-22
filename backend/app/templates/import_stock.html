@@ -8,7 +8,7 @@
         Excel-звіт «Стан складу» (.xlsx) або файл TSGoods.trs / .csv.
         Потрібні колонки «Залишок» і хоча б одна з: «Код товару», «Артикул», «Штрихкод».
         Спочатку проведіть у Торгсофті продажі з сайту, а потім формуйте файл; непроведені замовлення сайт відніме сам.
-        Нові товари додаються <b>прихованими</b> — потім показати їх на сайті можна однією кнопкою.
+        Нові товари додаються <b>прихованими</b> — потім додати їх на сайт можна однією кнопкою.
       </p>
       <form method="POST" enctype="multipart/form-data">
         <div class="mb-3">
@@ -40,8 +40,8 @@
 {% if photo_search %}
 <div class="col-12">
   <div class="alert alert-info">
-    Шукаємо фото на Vivat для нових товарів — це йде у фоні, сторінку можна закрити.
-    Результат: <a href="{{ url_for('admin:view-vivat_photos') }}">Фото з Vivat</a>.
+    Шукаємо на Vivat фото й дані нових товарів — це йде у фоні, сторінку можна закрити.
+    Результат: <a href="{{ url_for('admin:view-vivat_photos') }}">Дані з Vivat</a>.
   </div>
 </div>
 {% endif %}
@@ -63,7 +63,10 @@
       </ul>
 
       {% if report.applied %}
-      <p><a class="btn btn-success" href="{{ url_for('admin:view-publish_all') }}">Показати всі на сайті</a></p>
+      <p>
+        <a class="btn btn-success" href="{{ url_for('admin:view-publish') }}">Додати товари на сайт →</a>
+        <a class="btn" href="{{ url_for('admin:view-publish_all') }}">Показати всі на сайті</a>
+      </p>
       {% endif %}
 
       {% if report.reserved %}

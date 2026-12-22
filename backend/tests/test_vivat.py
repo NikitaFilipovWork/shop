@@ -27,6 +27,23 @@ def test_product_images_full_size_in_order_without_duplicates():
     ]
 
 
+def test_product_info_without_supplier_text_and_price():
+    info = vivat.parse_product(PRODUCT, f"{BASE}/product/105329")
+
+    assert (info.name, info.brand, info.group) == ("Ланчбокс DC & Co", "Kite", "Ланчбокси")
+    assert info.specs == [{"name": "Вага, г", "value": "190"}, {"name": "Матеріал", "value": "Харчовий пластик"}]
+    assert info.video_url == "https://www.youtube.com/watch?v=JMey_GsJAs4"
+    assert len(info.images) == 2
+    assert info.url == f"{BASE}/product/105329"
+    assert "Рекламний" not in repr(info) and "210" not in repr(info)  # чужий текст і ціну не беремо
+
+
+def test_product_info_when_page_has_almost_nothing():
+    info = vivat.parse_product("<html></html>", "u")
+
+    assert (info.name, info.brand, info.group, info.specs, info.video_url, info.images) == (None, None, None, [], None, [])
+
+
 def fake_vivat(requests: list[str] | None = None, *, status: int = 200):
     def handler(request: httpx2.Request) -> httpx2.Response:
         if requests is not None:
@@ -44,18 +61,18 @@ def fake_vivat(requests: list[str] | None = None, *, status: int = 200):
     return httpx2.MockTransport(handler)
 
 
-async def test_find_images_by_sku():
+async def test_find_product_by_sku():
     requests: list[str] = []
     async with vivat.client(fake_vivat(requests)) as http:
-        urls = await vivat.find_images(http, "DC25-160")
+        info = await vivat.find_product(http, "DC25-160")
 
-    assert len(urls) == 2
+    assert len(info.images) == 2
     assert "search=DC25-160" in requests[0] and "perPage=80" in requests[0]
 
 
-async def test_find_images_not_found():
+async def test_find_product_not_found():
     async with vivat.client(fake_vivat()) as http:
-        assert await vivat.find_images(http, "NOPE-1") == []
+        assert await vivat.find_product(http, "NOPE-1") is None
 
 
 async def test_download_image():
@@ -68,4 +85,4 @@ async def test_download_image():
 async def test_vivat_down_raises_unavailable():
     async with vivat.client(fake_vivat(status=503)) as http:
         with pytest.raises(vivat.VivatUnavailable):
-            await vivat.find_images(http, "DC25-160")
+            await vivat.find_product(http, "DC25-160")

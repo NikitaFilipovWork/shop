@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { saveCart } from '../lib/cart'
-import { installFakeApi } from '../test/fakeApi'
+import { backpackDetail, installFakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/render'
 
 const location = () => decodeURIComponent(screen.getByTestId('location').textContent ?? '')
@@ -109,6 +109,31 @@ describe('картка товару', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Купити' }))
     expect(screen.getByRole('link', { name: /Кошик · 1/ })).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('cart')!)[0]).toMatchObject({ variantId: 11, qty: 1, variantLabel: 'Синій / 15 л' })
+  })
+
+  const withDetails = (extra: object) =>
+    installFakeApi((url) => (url.pathname === '/api/products/riukzak-kite' ? { body: { ...backpackDetail, ...extra } } : undefined))
+
+  it('характеристики з Vivat без повторів і відео', async () => {
+    withDetails({
+      specs: [{ name: 'Вага, г', value: '790' }, { name: 'Бренд', value: 'KITE' }],
+      video_url: 'https://www.youtube.com/watch?v=JMey_GsJAs4',
+    })
+    renderApp('/product/riukzak-kite')
+    const specs = await screen.findByRole('region', { name: 'Характеристики' })
+    expect(within(specs).getByText('Вага, г')).toBeInTheDocument()
+    expect(within(specs).getByText('790')).toBeInTheDocument()
+    expect(within(specs).getByText('K-1')).toBeInTheDocument()
+    expect(within(specs).getAllByText('Бренд')).toHaveLength(1) // бренд уже є з наших даних
+    expect(screen.getByTitle('Відео: Рюкзак шкільний Kite')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/JMey_GsJAs4')
+    expect(screen.getByRole('link', { name: 'Дивитися на YouTube' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=JMey_GsJAs4')
+  })
+
+  it('чуже посилання замість YouTube не вбудовуємо', async () => {
+    withDetails({ video_url: 'https://evil.example/watch?v=JMey_GsJAs4' })
+    renderApp('/product/riukzak-kite')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByTitle(/^Відео/)).not.toBeInTheDocument()
   })
 
   it('неіснуючий товар', async () => {

@@ -1,0 +1,66 @@
+{% extends "sqladmin/layout.html" %}
+
+{% macro rows(items, checked) %}
+<table class="table table-sm align-middle">
+  <thead><tr><th></th><th></th><th>Товар</th><th>Категорія</th><th>Ціна, грн</th><th>Залишок</th><th></th></tr></thead>
+  <tbody>
+  {% for h in items %}
+  {% set p = h.product %}
+  <tr>
+    <td>{% if h.sellable %}<input class="form-check-input" type="checkbox" name="ids" value="{{ p.id }}" {% if checked %}checked{% endif %} aria-label="{{ p.name }}">{% endif %}</td>
+    <td>{% if p.images %}<img src="{{ p.images[0].url }}" width="44" height="44" style="object-fit:contain;background:#fff" loading="lazy" alt="">{% endif %}</td>
+    <td>
+      <a href="{{ url_for('admin:details', identity='product', pk=p.id) }}">{{ p.name }}</a>
+      {% for problem in h.problems %}<span class="badge bg-yellow-lt">{{ problem }}</span> {% endfor %}
+    </td>
+    <td>{{ p.category.name if p.category else "—" }}</td>
+    <td>{{ h.price if h.price is not none else "—" }}</td>
+    <td>{{ h.stock }}</td>
+    <td>{% if not p.images %}<a class="btn btn-sm" href="{{ url_for('admin:view-product_photos', product_id=p.id) }}">Додати фото</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% block content %}
+<div class="col-12">
+  {% if added is not none %}
+  <div class="alert alert-success">Додано на сайт: <b>{{ added }}</b></div>
+  {% endif %}
+  {% if job.running %}
+  <div class="alert alert-info">
+    Ще шукаємо фото й дані на Vivat ({{ job.report.checked }} з {{ job.report.total }}) — готових товарів стане більше.
+    <a href="{{ url_for('admin:view-publish') }}">Оновити список</a>
+  </div>
+  {% endif %}
+
+  <form method="POST" action="{{ url_for('admin:view-publish') }}">
+    <div class="card mb-3">
+      <div class="card-header">
+        <h3 class="card-title">Готові до продажу ({{ ready|length }})</h3>
+        <div class="card-actions"><button class="btn btn-primary" type="submit">Додати відмічені на сайт</button></div>
+      </div>
+      <div class="card-body">
+        {% if ready %}
+        <p class="text-secondary">Є фото, ціна й залишок. Зніміть галочку, якщо товар поки не продаєте.</p>
+        {{ rows(ready, true) }}
+        {% else %}<p>Готових прихованих товарів немає.</p>{% endif %}
+      </div>
+    </div>
+
+    {% if not_ready %}
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Чогось бракує ({{ not_ready|length }})</h3>
+        <div class="card-actions"><button class="btn" type="submit">Додати відмічені на сайт</button></div>
+      </div>
+      <div class="card-body">
+        <p class="text-secondary">Відмітьте товар, якщо все одно хочете додати його на сайт. Без ціни додати не можна.</p>
+        {{ rows(not_ready, false) }}
+      </div>
+    </div>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

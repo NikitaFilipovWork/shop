@@ -80,6 +80,11 @@ class ImageOut(BaseModel):
     variant_id: int | None
 
 
+class SpecOut(BaseModel):
+    name: str
+    value: str
+
+
 class ProductDetail(BaseModel):
     id: int
     slug: str
@@ -89,6 +94,8 @@ class ProductDetail(BaseModel):
     category: CategoryRef | None
     variants: list[VariantOut]
     images: list[ImageOut]
+    specs: list[SpecOut]
+    video_url: str | None
     notify_available: bool = False  # чи можемо надіслати лист «знову в наявності»
 
 

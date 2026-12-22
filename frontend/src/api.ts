@@ -49,6 +49,8 @@ export type ProductDetail = {
   images: { url: string; thumb?: string | null; variant_id: number | null }[]
   /** Магазин може надсилати листи «знову в наявності». */
   notify_available?: boolean
+  specs: { name: string; value: string }[]
+  video_url: string | null
 }
 
 export class ApiError extends Error {
