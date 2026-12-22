@@ -61,7 +61,7 @@ export function ProductCard({ p }: { p: ProductListItem }) {
         {discount !== null && <span className="badge badge--sale">−{discount}%</span>}
       </Link>
       <div className="card__body">
-        <Price price={p.price} oldPrice={p.old_price} />
+        <Price price={p.price} oldPrice={p.old_price} from={p.price_from} />
         <Link to={url} className="card__name">
           {p.name}
         </Link>

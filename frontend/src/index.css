@@ -1439,3 +1439,8 @@ a:hover {
   border-radius: 6px;
   background: #fff;
 }
+
+.price__from {
+  font-size: 0.85em;
+  color: var(--muted, #6b7280);
+}

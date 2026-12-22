@@ -116,8 +116,7 @@ async def test_home_head(client):
 
 
 async def test_sitemap(client, make_category, make_product):
-    await make_category("Рюкзаки", "riukzaky")
-    await make_product("Видимий", slug="v")
+    await make_product("Видимий", slug="v", category=await make_category("Рюкзаки", "riukzaky"))
     await make_product("Прихований", slug="h", is_published=False)
 
     r = await client.get("/sitemap.xml")

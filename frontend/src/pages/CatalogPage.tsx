@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useApi, useCategories, type Facets, type ProductPage } from '../api'
+import { Popular } from '../components/Popular'
 import { ProductGrid } from '../components/ProductCard'
 import { filtersFromSearch, filtersToSearch, SORTS, toApiParams, type CatalogFilters, type Sort } from '../lib/catalogQuery'
 import { pluralUk } from '../lib/format'
@@ -25,7 +26,10 @@ export function CatalogPage() {
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 
   const categoryName = categories?.find((c) => c.slug === category)?.name
-  const title = filters.q ? `Пошук: «${filters.q}»` : (categoryName ?? (category ? '' : 'Усі товари'))
+  const unknownCategory = Boolean(category) && categories !== null && !categoryName
+  const title = filters.q
+    ? `Пошук: «${filters.q}»`
+    : (categoryName ?? (unknownCategory ? 'Такої категорії немає' : category ? '' : 'Усі товари'))
   useTitle(title || null)
   const total = page?.total ?? 0
   const pages = page ? Math.ceil(page.total / page.page_size) : 1
@@ -97,7 +101,7 @@ export function CatalogPage() {
         <div className="section-head">
           <div>
             <h1>{title}</h1>
-            {page && <p className="muted">{`${total} ${pluralUk(total, ['товар', 'товари', 'товарів'])}`}</p>}
+            {page && !unknownCategory && <p className="muted">{`${total} ${pluralUk(total, ['товар', 'товари', 'товарів'])}`}</p>}
           </div>
           <label className="sort">
             <span className="visually-hidden">Сортування</span>
@@ -118,10 +122,22 @@ export function CatalogPage() {
         {loading && !page ? (
           <p className="muted">Завантаження…</p>
         ) : total === 0 ? (
-          <div className="panel empty">
-            <h2>Нічого не знайдено</h2>
-            <p className="muted">Спробуйте змінити запит або прибрати частину фільтрів.</p>
-          </div>
+          <>
+            {unknownCategory ? (
+              <div className="panel empty">
+                <p className="muted">Можливо, посилання застаріло або товари цієї категорії закінчилися.</p>
+                <Link to="/catalog" className="link-strong">
+                  Усі товари →
+                </Link>
+              </div>
+            ) : (
+              <div className="panel empty">
+                <h2>Нічого не знайдено</h2>
+                <p className="muted">Спробуйте змінити запит або прибрати частину фільтрів.</p>
+              </div>
+            )}
+            <Popular />
+          </>
         ) : (
           <ProductGrid items={page?.items ?? []} />
         )}

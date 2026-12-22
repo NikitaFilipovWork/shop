@@ -599,3 +599,24 @@ async def test_import_page_shows_site_sales(admin_client, session, make_product)
 
     assert "ще не проведені в Торгсофті" in r.text
     assert "№10009" in r.text
+
+
+async def test_category_parent_is_chosen_from_list(admin_client, session, make_category):
+    """Батьківську категорію обирають зі списку, а не вписують номер."""
+    from app.models import Category
+
+    parent = await make_category("Рюкзаки", "bags")
+    child = await make_category("Шкільні", "school")
+    child_id, parent_id = child.id, parent.id
+    await login(admin_client)
+
+    page = await admin_client.get(f"/admin/category/edit/{child_id}")
+    assert f'value="{parent_id}"' in page.text and "Рюкзаки" in page.text
+
+    r = await admin_client.post(
+        f"/admin/category/edit/{child_id}",
+        data={"name": "Шкільні", "slug": "school", "parent": str(parent_id), "sort_order": "1"},
+    )
+    assert r.status_code == 302, r.text
+    session.expire_all()
+    assert (await session.get(Category, child_id)).parent_id == parent_id

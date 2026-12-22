@@ -177,3 +177,79 @@ async def test_products_by_ids_garbage_returns_nothing(client, make_product):
     await make_product("А", slug="a")
     r = await client.get("/api/products", params={"ids": "x,y"})
     assert r.json()["items"] == []
+
+
+# ---------- ціна в списку ----------
+
+
+async def test_card_shows_price_you_can_actually_buy(client, make_product):
+    """Найдешевший колір розпродано: показуємо ціну того, що є, — інакше на сторінці товару ціна «стрибне»."""
+    await make_product("Рюкзак", slug="r", variants=[
+        {"color": "Синій", "price": D("500"), "old_price": D("900"), "stock": 0},
+        {"color": "Чорний", "price": D("800"), "stock": 2},
+        {"color": "Сірий", "price": D("950"), "stock": 1},
+    ])
+    [item] = (await client.get("/api/products")).json()["items"]
+    assert (item["price"], item["old_price"], item["price_from"]) == (800, None, True)
+    # фільтр і сортування — за тією ж ціною
+    assert await slugs(client, max_price=600) == []
+    assert await slugs(client, min_price=700, max_price=850) == ["r"]
+
+
+async def test_sold_out_card_keeps_lowest_price(client, make_product):
+    await make_product("Рюкзак", slug="r", variants=[{"price": D("500"), "stock": 0}, {"price": D("800"), "stock": 0}])
+    [item] = (await client.get("/api/products")).json()["items"]
+    assert (item["price"], item["in_stock"]) == (500, False)
+
+
+async def test_same_price_has_no_from(client, make_product):
+    await make_product("Рюкзак", slug="r", variants=[{"price": D("500"), "stock": 1}, {"price": D("500"), "stock": 2}])
+    assert (await client.get("/api/products")).json()["items"][0]["price_from"] is False
+
+
+async def test_color_and_in_stock_mean_this_color_in_stock(client, make_product):
+    await make_product("Рюкзак", slug="r", variants=[
+        {"color": "Синій", "price": D("500"), "stock": 0},
+        {"color": "Чорний", "price": D("500"), "stock": 2},
+    ])
+    assert await slugs(client, color="Синій") == ["r"]
+    assert await slugs(client, color="Синій", in_stock=True) == []
+    assert await slugs(client, color="Чорний", in_stock=True) == ["r"]
+
+
+# ---------- категорії ----------
+
+
+async def test_parent_category_includes_children(client, make_category, make_product):
+    bags = await make_category("Рюкзаки", "bags", sort_order=1)
+    school = await make_category("Шкільні", "school", parent_id=bags.id, sort_order=2)
+    await make_product("Міський", slug="city", category=bags, brand="GoPack")
+    await make_product("Шкільний", slug="kid", category=school, brand="Kite")
+
+    assert sorted(await slugs(client, category="bags")) == ["city", "kid"]
+    assert await slugs(client, category="school") == ["kid"]
+    facets = (await client.get("/api/products/filters", params={"category": "bags"})).json()
+    assert facets["brands"] == ["GoPack", "Kite"]
+
+
+async def test_category_loop_does_not_hang(client, session, make_category, make_product):
+    """Батьківську категорію менеджер вписує руками: випадкове коло не має покласти сайт."""
+    a = await make_category("А", "a")
+    b = await make_category("Б", "b", parent_id=a.id)
+    a.parent_id = b.id
+    await session.commit()
+    await make_product("Товар", slug="t", category=b)
+    assert await slugs(client, category="a") == ["t"]
+
+
+async def test_empty_categories_are_hidden_from_menu(client, make_category, make_product):
+    bags = await make_category("Рюкзаки", "bags", sort_order=1)
+    school = await make_category("Шкільні", "school", parent_id=bags.id, sort_order=2)
+    await make_category("Порожня", "empty", sort_order=3)
+    hidden = await make_category("Лише приховані", "hidden", sort_order=4)
+    await make_product("Шкільний", slug="kid", category=school)
+    await make_product("Прихований", slug="x", category=hidden, is_published=False)
+
+    assert [c["slug"] for c in (await client.get("/api/categories")).json()] == ["bags", "school"]
+    sitemap = (await client.get("/sitemap.xml")).text
+    assert "/catalog/school<" in sitemap and "/catalog/empty<" not in sitemap

@@ -62,14 +62,14 @@ class CategoryAdmin(ModelView, model=Category):
     name = "Категорія"
     name_plural = "Категорії"
     icon = "fa-solid fa-folder"
-    column_list = [Category.id, Category.name, Category.slug, Category.sort_order]
+    column_list = [Category.id, Category.name, Category.parent, Category.slug, Category.sort_order]
     column_sortable_list = [Category.name, Category.sort_order]
     column_default_sort = [(Category.sort_order, False)]
-    form_columns = [Category.name, Category.slug, Category.parent_id, Category.sort_order]
+    form_columns = [Category.name, Category.slug, Category.parent, Category.sort_order]
     column_labels = {
         Category.name: "Назва",
         Category.slug: "Адреса (slug)",
-        Category.parent_id: "Батьківська категорія (ID)",
+        Category.parent: "Входить у категорію",
         Category.sort_order: "Порядок",
     }
 

@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import { useCart } from '../cart/CartContext'
 import { useCartSync } from '../cart/useCartSync'
 import { ProductGlyph } from '../components/icons'
+import { Popular } from '../components/Popular'
+import { RecentlyViewed } from '../components/RecentlyViewed'
 import { formatPrice } from '../lib/format'
 import { isAvailable } from '../lib/cart'
 import { useTitle } from '../lib/useTitle'
@@ -14,11 +16,15 @@ export function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="panel empty">
-        <h1>Кошик порожній</h1>
-        <Link to="/catalog" className="link-strong">
-          До каталогу →
-        </Link>
+      <div className="stack">
+        <div className="panel empty">
+          <h1>Кошик порожній</h1>
+          <Link to="/catalog" className="link-strong">
+            До каталогу →
+          </Link>
+        </div>
+        <RecentlyViewed />
+        <Popular />
       </div>
     )
   }

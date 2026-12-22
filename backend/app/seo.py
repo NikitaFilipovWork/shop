@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import get_session
 from app.models import Category, Product
+from app.services.catalog import sellable, visible_categories
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 
@@ -92,7 +93,7 @@ async def _product(session: AsyncSession, slug: str) -> str:
     if p is None or not p.variants:
         return _render(f"Сторінку не знайдено | {settings.shop_name}", DESCRIPTION, noindex=True)
 
-    prices = sorted(v.price for v in p.variants)
+    prices = sorted(v.price for v in sellable(p.variants))
     in_stock = any(v.stock > 0 for v in p.variants)
     url = _abs(f"/product/{p.slug}")
     images = [_abs(i.url) if i.url.startswith("/") else i.url for i in p.images]
@@ -106,7 +107,7 @@ async def _product(session: AsyncSession, slug: str) -> str:
         offers = {"@type": "Offer", "price": f"{prices[0]:.2f}"}
     else:
         offers = {"@type": "AggregateOffer", "lowPrice": f"{prices[0]:.2f}", "highPrice": f"{prices[-1]:.2f}",
-                  "offerCount": len(p.variants)}
+                  "offerCount": len(sellable(p.variants))}
     offers |= {"priceCurrency": "UAH", "availability": availability, "url": url}
     data = {
         "@context": "https://schema.org",
@@ -170,7 +171,7 @@ async def head(
 @root.get("/sitemap.xml")
 async def sitemap(session: Session) -> Response:
     paths = ["/", "/catalog", "/delivery", "/returns", "/contacts"]
-    paths += [f"/catalog/{slug}" for slug in await session.scalars(select(Category.slug).order_by(Category.sort_order))]
+    paths += [f"/catalog/{slug}" for slug in [c.slug for c in await visible_categories(session)]]
     paths += [
         f"/product/{slug}"
         for slug in await session.scalars(select(Product.slug).where(Product.is_published.is_(True)).order_by(Product.id))

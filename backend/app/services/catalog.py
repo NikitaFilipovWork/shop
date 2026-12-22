@@ -11,7 +11,7 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app import media
+from app import media, search
 from app.models import Category, Order, OrderItem, OrderStatus, Product, Variant
 from app.schemas.catalog import (
     CategoryOut,
@@ -45,12 +45,17 @@ class ProductFilters:
     ids: list[int] = field(default_factory=list)  # «Ви переглядали»: саме ці товари, у цьому порядку
 
 
-# Агрегаты по вариантам: минимальная цена и суммарный остаток товара.
+def sellable(variants: list[Variant]) -> list[Variant]:
+    """Варіанти, за якими рахуємо ціну товару: ті, що є в наявності; якщо немає жодного — усі."""
+    return [v for v in variants if v.stock > 0] or list(variants)
+
+
+# Агрегаты по вариантам: цена, за которую товар можно купить (см. sellable), и суммарный остаток.
 def _variant_totals():
     return (
         select(
             Variant.product_id.label("product_id"),
-            func.min(Variant.price).label("min_price"),
+            func.coalesce(func.min(case((Variant.stock > 0, Variant.price))), func.min(Variant.price)).label("min_price"),
             func.sum(Variant.stock).label("total_stock"),
         )
         .group_by(Variant.product_id)
@@ -71,20 +76,21 @@ def _sales():
 
 
 def _search(stmt: Select, q: str) -> Select:
-    """Кожне слово запиту має знайтися в назві, бренді, артикулі або штрихкоді — у будь-якому порядку."""
-    for word in q.casefold().split()[:8]:
-        stmt = stmt.where(
-            or_(
-                Product.name_search.contains(word, autoescape=True),
-                func.lower(Product.brand).contains(word, autoescape=True),
-                Product.variants.any(
-                    or_(
-                        func.lower(Variant.sku).contains(word, autoescape=True),
-                        Variant.barcode == word,
-                    )
-                ),
+    """Кожне слово запиту має знайтися в назві, бренді, кольорі, категорії, артикулі чи штрихкоді — у будь-якому порядку."""
+    for word in search.words(q):
+        conditions = [
+            Product.variants.any(
+                or_(func.lower(Variant.sku).contains(word.casefold(), autoescape=True), Variant.barcode == word)
             )
-        )
+        ]
+        for form in search.alternatives(word):
+            conditions += [
+                Product.name_search.contains(form, autoescape=True),
+                func.lower(Product.brand).contains(form, autoescape=True),
+                Product.variants.any(func.lower(Variant.color).contains(form, autoescape=True)),
+                Product.category.has(func.lower(Category.name).contains(form, autoescape=True)),
+            ]
+        stmt = stmt.where(or_(*conditions))
     return stmt
 
 
@@ -92,15 +98,44 @@ def _published() -> Select:
     return select(Product).where(Product.is_published.is_(True))
 
 
-def _apply_category(stmt: Select, category: str | None) -> Select:
+async def _subtree(session: AsyncSession, slug: str) -> set[int]:
+    """Категорія разом із підкатегоріями. Випадкове коло в батьківських категоріях не страшне."""
+    rows = (await session.execute(select(Category.id, Category.slug, Category.parent_id))).all()
+    ids = {cid for cid, cslug, _parent in rows if cslug == slug}
+    grown = True
+    while grown:
+        children = {cid for cid, _slug, parent in rows if parent in ids} - ids
+        ids |= children
+        grown = bool(children)
+    return ids
+
+
+async def _in_category(session: AsyncSession, stmt: Select, category: str | None) -> Select:
     if category:
-        stmt = stmt.join(Category, Product.category_id == Category.id).where(Category.slug == category)
+        stmt = stmt.where(Product.category_id.in_(await _subtree(session, category)))
     return stmt
 
 
+async def visible_categories(session: AsyncSession) -> list[Category]:
+    """Категорії для меню й карти сайту: лише ті, де (або в підкатегоріях) є що показати."""
+    categories = list(await session.scalars(select(Category).order_by(Category.sort_order, Category.name)))
+    parents = {c.id: c.parent_id for c in categories}
+    visible: set[int] = set()
+    for cid in await session.scalars(
+        select(Product.category_id)
+        .where(Product.is_published.is_(True), Product.category_id.is_not(None), Product.variants.any())
+        .distinct()
+    ):
+        while cid is not None and cid not in visible:
+            visible.add(cid)
+            cid = parents.get(cid)
+    return [c for c in categories if c.id in visible]
+
+
 async def list_categories(session: AsyncSession) -> list[CategoryOut]:
-    rows = await session.scalars(select(Category).order_by(Category.sort_order, Category.name))
-    return [CategoryOut(id=c.id, name=c.name, slug=c.slug, parent_id=c.parent_id) for c in rows]
+    return [
+        CategoryOut(id=c.id, name=c.name, slug=c.slug, parent_id=c.parent_id) for c in await visible_categories(session)
+    ]
 
 
 async def list_products(
@@ -108,7 +143,7 @@ async def list_products(
 ) -> ProductPage:
     totals = _variant_totals()
     stmt = _published().join(totals, totals.c.product_id == Product.id)
-    stmt = _apply_category(stmt, f.category)
+    stmt = await _in_category(session, stmt, f.category)
 
     if f.q:
         stmt = _search(stmt, f.q)
@@ -117,7 +152,8 @@ async def list_products(
     if f.max_price is not None:
         stmt = stmt.where(totals.c.min_price <= f.max_price)
     if f.colors:
-        stmt = stmt.where(Product.variants.any(Variant.color.in_(f.colors)))
+        color = Variant.color.in_(f.colors)
+        stmt = stmt.where(Product.variants.any(color & (Variant.stock > 0) if f.in_stock else color))
     if f.brands:
         stmt = stmt.where(Product.brand.in_(f.brands))
     if f.in_stock:
@@ -153,7 +189,8 @@ async def list_products(
 
 
 def _to_list_item(p: Product) -> ProductListItem:
-    cheapest = min(p.variants, key=lambda v: v.price)
+    offers = sellable(p.variants)
+    cheapest = min(offers, key=lambda v: v.price)
     stock = sum(v.stock for v in p.variants)
     colors: dict[str, ColorOut] = {}
     for v in p.variants:
@@ -166,6 +203,7 @@ def _to_list_item(p: Product) -> ProductListItem:
         brand=p.brand,
         category_slug=p.category.slug if p.category else None,
         price=cheapest.price,
+        price_from=any(v.price != cheapest.price for v in offers),
         old_price=cheapest.old_price,
         in_stock=stock > 0,
         stock=stock,
@@ -178,7 +216,7 @@ def _to_list_item(p: Product) -> ProductListItem:
 
 
 async def product_facets(session: AsyncSession, category: str | None) -> Facets:
-    product_ids = _apply_category(_published(), category).with_only_columns(Product.id).subquery()
+    product_ids = (await _in_category(session, _published(), category)).with_only_columns(Product.id).subquery()
 
     brands = await session.scalars(
         select(Product.brand)

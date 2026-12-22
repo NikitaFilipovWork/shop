@@ -41,6 +41,7 @@ class Category(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     products: Mapped[list["Product"]] = relationship(back_populates="category")
+    parent: Mapped["Category | None"] = relationship(remote_side=[id])
 
     def __repr__(self) -> str:
         return f"<Category {self.slug}>"

@@ -27,7 +27,8 @@ class ProductListItem(BaseModel):
     name: str
     brand: str | None
     category_slug: str | None
-    price: Money  # минимальная цена среди вариантов
+    price: Money  # минимальная цена среди вариантов в наличии
+    price_from: bool = False  # ціни варіантів різні: показуємо «від …»
     old_price: Money | None  # цена до скидки у самого дешёвого варианта
     in_stock: bool
     stock: int  # суммарный остаток

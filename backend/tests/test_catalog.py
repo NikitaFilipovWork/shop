@@ -12,9 +12,9 @@ D = Decimal
 # ---------- Категории ----------
 
 
-async def test_categories_sorted_by_sort_order(client, make_category: MakeCategory):
-    await make_category("Термоси", "termosy", sort_order=2)
-    await make_category("Рюкзаки", "riukzaky", sort_order=1)
+async def test_categories_sorted_by_sort_order(client, make_category: MakeCategory, make_product: MakeProduct):
+    await make_product("Термос", category=await make_category("Термоси", "termosy", sort_order=2))
+    await make_product("Рюкзак", category=await make_category("Рюкзаки", "riukzaky", sort_order=1))
 
     r = await client.get("/api/categories")
 
@@ -54,6 +54,7 @@ async def test_products_list_shape(client, make_category, make_product: MakeProd
             "brand": "Kite",
             "category_slug": "riukzaky",
             "price": 2399.0,
+            "price_from": False,
             "old_price": 2899.0,
             "in_stock": True,
             "stock": 3,

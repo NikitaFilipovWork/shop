@@ -11,6 +11,8 @@ export type ProductListItem = {
   brand: string | null
   category_slug: string | null
   price: number
+  /** Ціни кольорів різні: показуємо «від …». */
+  price_from?: boolean
   old_price: number | null
   in_stock: boolean
   stock: number
