@@ -1,3 +1,6 @@
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,10 +65,24 @@ class Settings(BaseSettings):
 
     # Папка, де лежать фото товарів (на сайті — /media/...).
     media_dir: str = "media"
+    # Хостинг без постійного диска (безкоштовний Render): копії фото тримаємо в базі, звідти вони й повертаються.
+    media_in_db: bool = False
+    # Тестова версія для показу: закрита від пошуковиків (напис на сайті вмикає VITE_DEMO під час збірки).
+    demo: bool = False
     # Каталог постачальника Vivat: звідси підтягуємо фото за артикулом (див. app/vivat.py).
     vivat_url: str = "https://cc.vivat.in.ua"
     # Шукати фото на Vivat автоматично після «Застосувати» в імпорті залишків.
     vivat_photos: bool = True
+
+    @field_validator("database_url")
+    @classmethod
+    def _async_database_url(cls, url: str) -> str:
+        """Хостинги дають адресу postgresql://…?sslmode=require, а нашому драйверу (asyncpg) потрібна інша форма."""
+        parts = urlsplit(url)
+        if parts.scheme not in ("postgres", "postgresql"):
+            return url
+        query = [("ssl" if k == "sslmode" else k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
+        return urlunsplit(parts._replace(scheme="postgresql+asyncpg", query=urlencode(query)))
 
     @property
     def online_payment(self) -> bool:

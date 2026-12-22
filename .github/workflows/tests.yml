@@ -63,3 +63,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  package:
+    name: Пакет для Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash deploy/render/smoke.sh

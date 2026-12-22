@@ -153,6 +153,9 @@ export function Layout() {
       <a href="#main" className="skip-link">
         Перейти до вмісту
       </a>
+      {import.meta.env.VITE_DEMO === '1' && (
+        <p className="demo-note">Тестова версія сайту: замовлення не виконуються</p>
+      )}
       <header className="header">
         <div className="container header__row">
           <Link to="/" className="logo">

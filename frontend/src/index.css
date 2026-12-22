@@ -96,6 +96,15 @@ a:hover {
 .skip-link:focus {
   top: 8px;
 }
+.demo-note {
+  margin: 0;
+  padding: 8px 16px;
+  background: #ffe8a3;
+  color: #16182b;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
 .muted {
   color: var(--muted);
 }

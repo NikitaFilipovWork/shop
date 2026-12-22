@@ -1,0 +1,25 @@
+# Увесь магазин в одному контейнері — для безкоштовного Render (див. render.yaml, docs/RENDER.md).
+# Збірка з кореня проєкту:  docker build -f deploy/render/Dockerfile .
+FROM node:22-alpine AS site
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ .
+# Напис «Тестова версія» на кожній сторінці.
+ENV VITE_DEMO=1
+RUN npm run build
+
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends nginx-light && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/venv PATH="/venv/bin:$PATH"
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN pip install --no-cache-dir uv && uv sync --frozen --no-dev --no-install-project
+COPY backend/ .
+RUN python -m compileall -q app alembic
+COPY --from=site /app/dist /usr/share/nginx/html
+COPY frontend/nginx.conf /etc/nginx/shop.conf.template
+COPY deploy/render/start.sh /render-start.sh
+RUN sed -i 's/\r$//' start.sh /render-start.sh /etc/nginx/shop.conf.template
+RUN useradd --system --uid 1000 --home /app app
+CMD ["bash", "/render-start.sh"]

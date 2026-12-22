@@ -19,7 +19,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Строку подключения берём из настроек приложения (.env), а не из alembic.ini.
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 # Метаданные всех моделей — для автогенерации миграций.
 target_metadata = Base.metadata

@@ -59,7 +59,7 @@ def _render(
 ) -> str:
     e = lambda s: escape(s, quote=True)  # noqa: E731
     tags = [f"<title>{e(title)}</title>", f'<meta name="description" content="{e(description)}">']
-    if noindex:
+    if noindex or settings.demo:
         tags.append('<meta name="robots" content="noindex">')
     if canonical:
         tags.append(f'<link rel="canonical" href="{e(canonical)}">')
@@ -194,6 +194,8 @@ async def sitemap(session: Session) -> Response:
 @root.get("/robots.txt", response_class=PlainTextResponse)
 async def robots() -> str:
     lines = ["User-agent: *"] + [f"Disallow: {p}" for p in ("/admin", "/api/", "/cart", "/checkout", "/order/", "/orders")]
+    if settings.demo:  # тестову версію в пошук не пропонуємо
+        return "\n".join(lines + [""])
     return "\n".join(lines + ["", f"Sitemap: {_abs('/sitemap.xml')}", ""])
 
 

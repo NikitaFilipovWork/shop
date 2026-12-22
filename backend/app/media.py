@@ -8,13 +8,18 @@
 import uuid
 from io import BytesIO
 from pathlib import Path
+from typing import Annotated
 
 from PIL import Image, ImageOps
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy import delete, event, insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.db import get_session
+from app.models import MediaFile, ProductImage
 
 URL_PREFIX = "/media/"
 THUMBS = "thumbs/"
@@ -82,6 +87,8 @@ def thumb_url(url: str) -> str:
     if not url.startswith(URL_PREFIX) or url.startswith(URL_PREFIX + THUMBS):
         return url
     thumb = URL_PREFIX + THUMBS + url.removeprefix(URL_PREFIX)
+    if settings.media_in_db and url.endswith(".webp"):
+        return thumb  # файла на диску може ще не бути — serve() поверне його з бази
     path = _path(thumb)
     return thumb if path is not None and path.is_file() else url
 
@@ -93,13 +100,52 @@ def delete_image(url: str) -> None:
             path.unlink()
 
 
+def _keys(url: str) -> list[str]:
+    """Шляхи фото й мініатюри в базі; чуже посилання — нічого."""
+    if not url.startswith(URL_PREFIX) or _path(url) is None:
+        return []
+    rel = url.removeprefix(URL_PREFIX)
+    return [rel, THUMBS + rel]
+
+
+# Копія фото в базі пишеться й зникає в тій самій транзакції, що й запис про фото товару.
+@event.listens_for(ProductImage, "after_insert")
+@event.listens_for(ProductImage, "after_update")
+def _store(_mapper, connection, image: ProductImage) -> None:
+    if not settings.media_in_db:
+        return
+    for key in _keys(image.url):
+        path = _path(URL_PREFIX + key)
+        if path.is_file():
+            connection.execute(delete(MediaFile).where(MediaFile.path == key))
+            connection.execute(insert(MediaFile).values(path=key, content=path.read_bytes()))
+
+
+@event.listens_for(ProductImage, "after_delete")
+def _forget(_mapper, connection, image: ProductImage) -> None:
+    if settings.media_in_db and (keys := _keys(image.url)):
+        connection.execute(delete(MediaFile).where(MediaFile.path.in_(keys)))
+
+
+async def _restore(session: AsyncSession, path: Path) -> bool:
+    """Повернути файл із бази на диск (хостинг стер його, поки сайт спав)."""
+    stored = await session.get(MediaFile, path.relative_to(_root()).as_posix())
+    if stored is None:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")  # сусідній запит не побачить пів файла
+    tmp.write_bytes(stored.content)
+    tmp.replace(path)
+    return True
+
+
 router = APIRouter()
 
 
 @router.get("/media/{name:path}", include_in_schema=False)
-async def serve(name: str) -> FileResponse:
+async def serve(name: str, session: Annotated[AsyncSession, Depends(get_session)]) -> FileResponse:
     path = _path(URL_PREFIX + name)
-    if path is None or not path.is_file():
+    if path is None or not (path.is_file() or settings.media_in_db and await _restore(session, path)):
         raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
@@ -108,8 +154,6 @@ async def optimize_existing(session) -> int:
     """Фото, збережені до появи мініатюр: стискаємо у WebP, робимо мініатюру, оновлюємо адресу.
     Запуск один раз після оновлення: python -m app.media"""
     from sqlalchemy import select
-
-    from app.models import ProductImage
 
     done = 0
     for image in list(await session.scalars(select(ProductImage))):
