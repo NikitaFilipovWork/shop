@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import media
-from app.config import Settings, settings
+from app.config import Settings, production_problems, settings
 from app.models import MediaFile, ProductImage
 from tests import images as real
 
@@ -94,3 +94,40 @@ def test_render_updates_only_after_green_checks():
     assert "region: frankfurt" in text
     password = text.split("key: ADMIN_PASSWORD")[1].split("- key")[0]
     assert "sync: false" in password and "value:" not in password
+
+
+SANDBOX = {
+    "environment": "production", "secret_key": "x" * 40, "admin_password": "Very-Long-Pass-123",
+    "site_url": "https://demo.example.ua", "api_url": "https://demo.example.ua", "payment_provider": "liqpay",
+    "liqpay_public_key": "sandbox_i1", "liqpay_private_key": "sandbox_k1", "liqpay_sandbox": True,
+}
+
+
+def test_demo_accepts_test_payments():
+    assert production_problems(Settings(**SANDBOX, demo=True)) == []
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"liqpay_private_key": "live_key", "liqpay_public_key": "i1"},
+        {"liqpay_sandbox": False},
+        {"payment_provider": "mono", "mono_token": "token"},
+    ],
+)
+def test_demo_never_takes_real_money(override):
+    assert production_problems(Settings(**(SANDBOX | override), demo=True))
+
+
+def test_real_shop_refuses_test_keys():
+    """Перенесли тестові ключі на справжній сайт: покупець «заплатив» би, а грошей немає."""
+    assert production_problems(Settings(**(SANDBOX | {"liqpay_sandbox": False})))
+
+
+def test_render_uses_liqpay_test_mode_without_keys_in_file():
+    text = (ROOT / "render.yaml").read_text(encoding="utf-8")
+    assert "key: PAYMENT_PROVIDER\n        value: liqpay" in text
+    assert 'key: LIQPAY_SANDBOX\n        value: "true"' in text
+    for key in ("LIQPAY_PUBLIC_KEY", "LIQPAY_PRIVATE_KEY"):
+        block = text.split(f"key: {key}")[1].split("- key")[0]
+        assert "sync: false" in block and "value:" not in block

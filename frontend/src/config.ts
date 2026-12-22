@@ -18,8 +18,8 @@ export const SHOP = {
 }
 
 /** Платіжний сервіс, як його називаємо покупцю. Має збігатися з PAYMENT_PROVIDER на бекенді:
- *  для LiqPay — { name: 'LiqPay', bank: 'ПриватБанк' }. */
+ *  для monobank — { name: 'monobank', bank: 'Універсал Банк' }. */
 export const PAYMENT = {
-  name: 'monobank',
-  bank: 'Універсал Банк',
+  name: 'LiqPay',
+  bank: 'ПриватБанк',
 }

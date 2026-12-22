@@ -29,14 +29,14 @@ describe('інформаційні сторінки', () => {
     }
   })
 
-  it('доставка і оплата: Нова Пошта, самовивіз, monobank', async () => {
+  it('доставка і оплата: Нова Пошта, самовивіз, LiqPay', async () => {
     installFakeApi()
     renderApp('/delivery')
     await screen.findByRole('heading', { level: 1, name: 'Доставка і оплата' })
     expect(screen.getAllByText(/Нова Пошта/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Самовивіз/).length).toBeGreaterThan(0)
-    expect((await screen.findAllByText(/monobank/)).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/LiqPay/)).not.toBeInTheDocument()
+    expect((await screen.findAllByText(/LiqPay/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/monobank/)).not.toBeInTheDocument()
   })
 
   it('оформлення замовлення посилається на оферту', async () => {

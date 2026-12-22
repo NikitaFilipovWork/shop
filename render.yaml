@@ -25,6 +25,15 @@ services:
         sync: false
       - key: ENVIRONMENT
         value: production
+      # Тестова оплата LiqPay: гроші не списуються. Ключі (sandbox_…) власник вписує в Render → Environment.
+      - key: PAYMENT_PROVIDER
+        value: liqpay
+      - key: LIQPAY_SANDBOX
+        value: "true"
+      - key: LIQPAY_PUBLIC_KEY
+        sync: false
+      - key: LIQPAY_PRIVATE_KEY
+        sync: false
       - key: DEMO
         value: "true"
       - key: MEDIA_IN_DB

@@ -162,6 +162,7 @@ export function CheckoutPage() {
                   <span>
                     <strong>Карткою онлайн</strong>
                     <span className="muted">Через {PAYMENT.name}: Visa, Mastercard, Apple Pay, Google Pay</span>
+                    {import.meta.env.VITE_DEMO === '1' && <span className="muted">Тестова оплата: гроші не списуються</span>}
                   </span>
                 </label>
               )}

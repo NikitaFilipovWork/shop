@@ -1,5 +1,8 @@
-/** Значки способів оплати в підвалі: банки перевіряють їх на сайті перед підключенням еквайрингу. */
+import { usePaymentMethods } from '../lib/usePaymentMethods'
+
+/** Значки карток у підвалі: банки перевіряють їх на сайті. Поки картку не приймаємо — не обіцяємо. */
 export function PaymentMarks() {
+  if (!usePaymentMethods()?.online) return null
   return (
     <ul className="pay-marks" aria-label="Способи оплати">
       <li>

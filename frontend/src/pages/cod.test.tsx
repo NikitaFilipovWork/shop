@@ -63,6 +63,6 @@ describe('оплата при отриманні', () => {
     methods(false, true)
     renderApp('/delivery')
     expect(await screen.findByText(/^При отриманні/)).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText('monobank')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('LiqPay')).not.toBeInTheDocument())
   })
 })

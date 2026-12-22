@@ -114,8 +114,14 @@ def production_problems(s: Settings) -> list[str]:
         one_key = bool(s.liqpay_public_key) != bool(s.liqpay_private_key)
         if one_key or not (s.online_payment or s.cash_on_delivery):
             problems.append("LIQPAY_PUBLIC_KEY / LIQPAY_PRIVATE_KEY: без ключів оплата не працює")
-        if s.liqpay_sandbox and s.online_payment:
+        if s.liqpay_sandbox and s.online_payment and not s.demo:
             problems.append("LIQPAY_SANDBOX: увімкнено тестовий режим — гроші не списуватимуться")
+        test_keys = [k.startswith("sandbox_") for k in (s.liqpay_public_key, s.liqpay_private_key)]
+        if any(test_keys) and not s.demo:
+            problems.append("LIQPAY_PUBLIC_KEY / LIQPAY_PRIVATE_KEY: це тестові ключі — гроші не надходитимуть")
+    # Тестовий сайт не має брати справжні гроші, навіть якщо туди помилково вписали бойові ключі.
+    if s.demo and s.online_payment and not (s.payment_provider == "liqpay" and s.liqpay_sandbox and all(test_keys)):
+        problems.append("DEMO: на тестовому сайті можна лише тестові ключі LiqPay (sandbox_…) і LIQPAY_SANDBOX=true")
     if s.debug:
         problems.append("DEBUG: вимкніть на справжньому сайті")
     return problems
