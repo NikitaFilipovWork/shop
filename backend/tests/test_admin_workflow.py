@@ -327,3 +327,22 @@ async def test_publish_all_needs_login(admin_client, session, make_product):
     await make_product("Пенал", slug="a", is_published=False)
     await admin_client.post("/admin/publish-all")
     assert (await products(session))["a"].is_published is False
+
+
+async def test_find_photos_button_in_product_list(admin_client, session, make_product, monkeypatch):
+    """Кнопка у списку товарів шукає фото для всіх товарів без фото, навіть тих, кого вже шукали."""
+    from app import photos
+
+    started = []
+    monkeypatch.setattr(photos.photo_job, "start", lambda maker, retry=False: started.append(retry) or True)
+    await make_product("Пенал", slug="a")
+    await login(admin_client)
+
+    page = (await admin_client.get("/admin/product/list")).text
+    assert "Знайти фото" in page
+    form = page.split("Знайти фото")[0].rsplit("<form", 1)[1]
+    assert "/admin/vivat-photos" in form and 'method="post"' in form
+    assert 'name="action" value="retry"' in form
+
+    r = await admin_client.post("/admin/vivat-photos", data={"action": "retry"})
+    assert r.status_code == 303 and started == [True]
