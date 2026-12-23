@@ -41,7 +41,7 @@ describe('дані магазину від власника', () => {
     installFakeApi()
     renderApp('/contacts')
     expect(await screen.findByText(/^м\. Київ, вул\. Андрія Малишка, 3а/)).toBeInTheDocument()
-    expect(screen.getByText('Щодня 9:00–19:00', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByText('Щодня 10:00–19:00', { selector: 'dd' })).toBeInTheDocument()
   })
 
   it('доставка: строк відправки', async () => {
