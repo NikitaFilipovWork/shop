@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import backups
 from app.config import settings
 from app.models import Order, OrderItem, OrderStatus, Payment, Product, StockAlert, Variant
 from app.services.stock import HELD
@@ -179,7 +180,7 @@ def setup_checks() -> list[Check]:
                         "впишіть LIQPAY_PUBLIC_KEY і LIQPAY_PRIVATE_KEY")
     else:
         payment = Check("Онлайн-оплата", bool(s.mono_token), "впишіть MONO_TOKEN з кабінету monobank")
-    return [
+    checks = [
         payment,
         Check("Листи покупцям", bool(s.smtp_host), "впишіть SMTP_HOST, SMTP_USER і SMTP_PASSWORD"),
         Check("Сповіщення вам у Telegram", bool(s.telegram_bot_token and s.telegram_chat_id),
@@ -187,3 +188,7 @@ def setup_checks() -> list[Check]:
         Check("Адреса сайту", s.site_url.startswith("https://") and "localhost" not in s.site_url,
               "впишіть SITE_URL з https:// — інакше посилання в листах не працюватимуть"),
     ]
+    if s.backups_dir:
+        checks.append(Check("Копії бази поза сервером", backups.leaves_server(),
+                            "потрібні Telegram і BACKUP_PASSWORD — тоді зашифрована копія щодня йде в чат"))
+    return checks

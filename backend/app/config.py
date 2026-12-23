@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Папка з копіями бази на справжньому сервері (див. app/backups.py). Порожньо — копій немає (тест, розробка).
+    backups_dir: str = ""
+
     # Через скільки днів неоплачене замовлення скасовується само (0 — ніколи).
     unpaid_order_days: int = 3
 

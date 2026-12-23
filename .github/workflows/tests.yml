@@ -71,3 +71,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: bash deploy/render/smoke.sh
+
+  launch:
+    name: Репетиція запуску
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash deploy/tests/scripts.sh
+      - run: bash deploy/tests/rehearsal.sh

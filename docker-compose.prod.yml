@@ -54,8 +54,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       MEDIA_DIR: /app/media
+      BACKUPS_DIR: /backups
     volumes:
       - media:/app/media
+      - ./backups:/backups:ro
     logging: *logging
 
   web:
@@ -83,7 +85,7 @@ services:
     logging: *logging
 
   # Щоденна копія бази (і фото) у папку ./backups на сервері; старі копії видаляються.
-  # Як відновити — docs/DEPLOY.md. Копії варто ще й забирати з сервера (див. там же).
+  # Зашифрована копія бази щодня йде в Telegram (потрібен BACKUP_PASSWORD). Як відновити — docs/DEPLOY.md.
   backup:
     image: postgres:17
     restart: unless-stopped
@@ -93,6 +95,7 @@ services:
     environment:
       PGPASSWORD: ${DB_PASSWORD}
       KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
     volumes:
       - ./backups:/backups
       - ./deploy/backup.sh:/backup.sh:ro

@@ -41,3 +41,21 @@ async def notify(text: str) -> bool:
     except httpx2.HTTPError as e:
         log.warning("Telegram: не вдалося надіслати повідомлення: %s", e)
         return False
+
+
+async def send_file(name: str, content: bytes, caption: str) -> bool:
+    """Надіслати файл без звуку. Як і notify, помилок не кидає."""
+    if not (settings.telegram_bot_token and settings.telegram_chat_id):
+        return False
+    try:
+        async with httpx2.AsyncClient(transport=transport, timeout=120) as http:
+            r = await http.post(
+                f"{API}/bot{settings.telegram_bot_token}/sendDocument",
+                data={"chat_id": settings.telegram_chat_id, "caption": caption, "disable_notification": "true"},
+                files={"document": (name, content)},
+            )
+            r.raise_for_status()
+        return True
+    except httpx2.HTTPError as e:
+        log.warning("Telegram: не вдалося надіслати файл: %s", type(e).__name__)
+        return False

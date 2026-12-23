@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import mail, photos
+from app import backups, mail, photos
 from app.config import settings
 from app.services import alerts, payments
 from app.services.after_payment import announce
@@ -93,6 +93,7 @@ async def run_once(session_maker) -> int:
     cancelled = await _step("Скасовано неоплачених замовлень", _cancel(session_maker))
     await _step("Нагадувань про оплату", _remind(session_maker))
     await _step("Листів «знову в наявності»", _back_in_stock(session_maker))
+    await _step("Копій бази надіслано в Telegram", backups.watch.run())
     await _step("Запущено пошук фото", _photos(session_maker))
     return cancelled
 

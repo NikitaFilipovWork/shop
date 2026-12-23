@@ -40,8 +40,15 @@ Docker Compose: db (postgres:17), backend (python 3.13 + uv), web (nginx, про
 - Telegram-уведомления менеджеру: новый заказ, оплата, проблема с оплатой (нужен токен бота).
 - Инфо-страницы: доставка и оплата, обмен и возврат, контакты, оферта, политика (черновики). Пустые поля в `frontend/src/config.ts` (email,
   реквизиты ФОП) на сайте просто не показываются — заполнить перед запуском.
-- Тесты: бэкенд 489, фронтенд 179 — все зелёные (22.12.2026). После каждого push их гоняет GitHub Actions
+- Тесты: бэкенд 497, фронтенд 179 — все зелёные (22.12.2026). После каждого push их гоняет GitHub Actions
   (`.github/workflows/tests.yml`: тесты, миграции на настоящем PostgreSQL + `alembic check`, сборка сайта).
+
+## Подготовка к запуску (23.12.2026)
+- Инструкция — `docs/DEPLOY.md`. Репетиция боевого запуска — `deploy/tests/rehearsal.sh` (нужны порты 80 и 443), она же в GitHub Actions.
+- `deploy/update.sh` — автообновление сервера по cron: только зелёные версии, копия базы до, откат при неудаче.
+- `deploy/check-site.sh` + `.github/workflows/site-check.yml` — сигнал о падении; выключен, пока нет переменной `SITE_URL`.
+- `deploy/backup.sh` (шифрование `BACKUP_PASSWORD`), `app/backups.py` (отправка в Telegram, тревога без копий), `deploy/restore.sh`.
+- Проверки скриптов без сервера — `deploy/tests/scripts.sh`.
 
 ## Удобная админка (22.12.2026, вечер)
 - Ежедневные страницы — `app/manager.py`, шаблоны `app/templates/manager/`: `/admin/orders` (вкладки по этапам, поиск),
