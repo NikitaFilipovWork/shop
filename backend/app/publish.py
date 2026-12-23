@@ -48,10 +48,11 @@ def _problems(product: Product) -> list[str]:
     return problems
 
 
-async def hidden_products(session: AsyncSession) -> list[HiddenProduct]:
+async def hidden_products(session: AsyncSession, ids: set[int] | None = None) -> list[HiddenProduct]:
+    """Приховані товари: усі або лише з переліку ids."""
     products = await session.scalars(
         select(Product)
-        .where(Product.is_published.is_(False))
+        .where(Product.is_published.is_(False), *([Product.id.in_(ids)] if ids is not None else []))
         .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
         .order_by(Product.name)
     )
@@ -59,9 +60,9 @@ async def hidden_products(session: AsyncSession) -> list[HiddenProduct]:
 
 
 async def publish(session: AsyncSession, ids: Iterable[int]) -> int:
-    wanted, count = set(ids), 0
-    for hidden in await hidden_products(session):
-        if hidden.product.id in wanted and hidden.sellable:
+    count = 0
+    for hidden in await hidden_products(session, set(ids)):
+        if hidden.sellable:
             hidden.product.is_published = True
             count += 1
     await session.commit()

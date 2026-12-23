@@ -77,7 +77,7 @@ describe('сторінка товару', () => {
     installFakeApi()
     renderApp('/product/riukzak-kite')
     await screen.findByRole('heading', { level: 1, name: 'Рюкзак шкільний Kite' })
-    await waitFor(() => expect(document.title).toBe('Рюкзак шкільний Kite — купити | Ранець'))
+    await waitFor(() => expect(document.title).toBe('Рюкзак шкільний Kite — купити | store'))
   })
 })
 
@@ -116,7 +116,7 @@ describe('картка в каталозі', () => {
     installFakeApi()
     renderApp('/catalog/termosy')
     await screen.findByRole('heading', { level: 1, name: 'Термоси' })
-    await waitFor(() => expect(document.title).toBe('Термоси | Ранець'))
+    await waitFor(() => expect(document.title).toBe('Термоси | store'))
   })
 })
 

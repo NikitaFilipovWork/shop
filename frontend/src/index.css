@@ -1521,16 +1521,37 @@ a:hover {
   padding: 4px 10px;
 }
 .np__item {
-  align-items: flex-start;
-  padding: 8px 0;
+  display: block;
+  width: 100%;
+  padding: 11px 6px;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.np__item:hover {
+  background: var(--ground);
+}
+.np__item[aria-pressed='true'] {
+  font-weight: 600;
+}
+.np__chosen {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--field);
+  border-radius: 10px;
+}
+.np__chosen .link-button {
+  flex: none;
 }
 .np__item:last-child {
   border-bottom: 0;
-}
-.np__item input {
-  flex: none;
-  margin-top: 2px;
 }
 .checkout__summary {
   display: flex;

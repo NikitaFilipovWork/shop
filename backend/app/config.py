@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Назва магазину для заголовків сторінок і превʼю в месенджерах (має збігатися з frontend/src/config.ts).
-    shop_name: str = "Ранець"
+    shop_name: str = "store"
 
     # "production" — справжній сайт в інтернеті: сервер не запуститься зі слабкими налаштуваннями.
     environment: str = "dev"
@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     smtp_port: int = 465  # 465 — SSL, 587 — STARTTLS
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = ""  # напр. «Ранець <shop@example.com>»; порожньо — SMTP_USER
+    smtp_from: str = ""  # напр. «store <shop@example.com>»; порожньо — SMTP_USER
 
     # Папка, де лежать фото товарів (на сайті — /media/...).
     media_dir: str = "media"

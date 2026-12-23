@@ -104,7 +104,10 @@ def _published() -> Select:
 async def _subtree(session: AsyncSession, slug: str) -> set[int]:
     """Категорія разом із підкатегоріями. Випадкове коло в батьківських категоріях не страшне."""
     rows = (await session.execute(select(Category.id, Category.slug, Category.parent_id))).all()
-    ids = {cid for cid, cslug, _parent in rows if cslug == slug}
+    return _descendants(rows, {cid for cid, cslug, _parent in rows if cslug == slug})
+
+
+def _descendants(rows, ids: set[int]) -> set[int]:
     grown = True
     while grown:
         children = {cid for cid, _slug, parent in rows if parent in ids} - ids
@@ -322,16 +325,19 @@ async def related_products(session: AsyncSession, slug: str, limit: int = 8) -> 
         return None
     if product.category_id is None:
         return []
-    top = await session.get(Category, product.category_id)
+    # Усе дерево категорій — одним запитом, далі піднімаємося в пам'яті.
+    rows = (await session.execute(select(Category.id, Category.slug, Category.parent_id))).all()
+    parents = {cid: parent for cid, _slug, parent in rows}
+    top = product.category_id
     for _ in range(5):  # до великого розділу; межа — від випадкового кола
-        if top.parent_id is None:
+        if parents.get(top) is None:
             break
-        top = await session.get(Category, top.parent_id)
+        top = parents[top]
     totals = _variant_totals()
     stmt = (
         _published()
         .join(totals, totals.c.product_id == Product.id)
-        .where(Product.category_id.in_(await _subtree(session, top.slug)), Product.id != product.id, totals.c.total_stock > 0)
+        .where(Product.category_id.in_(_descendants(rows, {top})), Product.id != product.id, totals.c.total_stock > 0)
         .order_by(
             case((Product.category_id == product.category_id, 0), else_=1),
             Product.is_featured.desc(),

@@ -221,3 +221,21 @@ async def test_descriptions_promise_only_real_payment(client, session, make_prod
         html = await head(client, path)
         assert ("карткою" in html) is online, path
         assert "при отриманні" in html, path
+
+
+def test_shop_name_is_the_same_everywhere():
+    """Назву міняємо в кількох файлах — жоден не має відстати."""
+    from pathlib import Path
+
+    from app.config import Settings
+
+    root = Path(__file__).parents[2]
+    name = Settings.model_fields["shop_name"].default
+    assert name == "store"
+    for file, text in {
+        "frontend/src/config.ts": f"name: '{name}'",
+        "frontend/index.html": f"<title>{name} — ",
+        "docker-compose.prod.yml": f"${{SHOP_NAME:-{name}}}",
+        "deploy/env.prod.example": f"SHOP_NAME={name}\n",
+    }.items():
+        assert text in (root / file).read_text(encoding="utf-8"), file

@@ -26,7 +26,7 @@ async function pickNovaPoshta() {
   await userEvent.click(screen.getByRole('radio', { name: /Нова Пошта/ }))
   await userEvent.type(screen.getByRole('combobox', { name: 'Місто' }), 'Київ')
   await userEvent.click(await screen.findByRole('option', { name: /Київ, Київська/ }))
-  await userEvent.click(await screen.findByRole('radio', { name: /Відділення №1/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /Відділення №1/ }))
 }
 
 describe('оформлення замовлення', () => {
@@ -68,6 +68,24 @@ describe('оформлення замовлення', () => {
     })
     expect(await screen.findByRole('heading', { name: 'Замовлення №10001 прийнято' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Кошик · 0/ })).toBeInTheDocument()
+  })
+
+  it('після вибору відділення видно лише його, а список можна відкрити знову', async () => {
+    installFakeApi()
+    saveCart([item])
+    renderApp('/checkout')
+    await screen.findByRole('radio', { name: /Нова Пошта/ })
+    await pickNovaPoshta()
+
+    expect(screen.getByText(/Відділення №1/)).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox', { name: 'Пошук відділення' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /№2|Поштомат/ })).not.toBeInTheDocument()
+
+    const change = screen.getByRole('button', { name: 'Змінити відділення' })
+    expect(change).toHaveFocus() // з клавіатури не губимося, коли список зник
+    await userEvent.click(change)
+    expect(screen.getByRole('searchbox', { name: 'Пошук відділення' })).toHaveFocus()
+    expect(await screen.findByRole('button', { name: /Відділення №1/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('Нова Пошта не відповідає — адресу можна вписати вручну й не втратити замовлення', async () => {

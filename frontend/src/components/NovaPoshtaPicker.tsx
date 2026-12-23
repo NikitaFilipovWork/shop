@@ -174,10 +174,37 @@ function WarehousePicker({
   onManual: () => void
 }) {
   const [text, setText] = useState('')
+  // Обрали — список згортається, лишається саме це відділення й кнопка «Змінити».
+  const [choosing, setChoosing] = useState(warehouse === null)
+  // Фокус переносимо лише після дій покупця, а не коли сторінка щойно відкрилась.
+  const [touched, setTouched] = useState(false)
   const query = useDebounced(text.trim(), 300)
   const { data, loading, error } = useApi<NpWarehouse[]>(
-    `/api/np/warehouses?${new URLSearchParams({ city_ref: city.ref, q: query })}`,
+    choosing ? `/api/np/warehouses?${new URLSearchParams({ city_ref: city.ref, q: query })}` : null,
   )
+
+  if (warehouse && !choosing)
+    return (
+      <fieldset className="field np__warehouses">
+        <legend>Відділення або поштомат</legend>
+        <div className="np__chosen">
+          <span>{warehouse.name}</span>
+          <button
+            type="button"
+            className="link-button"
+            aria-label="Змінити відділення"
+            autoFocus={touched}
+            onClick={() => {
+              setText('')
+              setTouched(true)
+              setChoosing(true)
+            }}
+          >
+            Змінити
+          </button>
+        </div>
+      </fieldset>
+    )
 
   return (
     <fieldset className="field np__warehouses">
@@ -186,6 +213,7 @@ function WarehousePicker({
         type="search"
         aria-label="Пошук відділення"
         placeholder="Номер або вулиця"
+        autoFocus={touched}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
@@ -198,10 +226,19 @@ function WarehousePicker({
         )}
         {data?.length === 0 && <p className="muted">Нічого не знайдено</p>}
         {data?.map((w) => (
-          <label key={w.ref} className="check np__item">
-            <input type="radio" name="np-warehouse" checked={w.ref === warehouse?.ref} onChange={() => onPick(w)} />
+          <button
+            key={w.ref}
+            type="button"
+            className="np__item"
+            aria-pressed={w.ref === warehouse?.ref}
+            onClick={() => {
+              onPick(w)
+              setTouched(true)
+              setChoosing(false)
+            }}
+          >
             {w.name}
-          </label>
+          </button>
         ))}
       </div>
     </fieldset>
