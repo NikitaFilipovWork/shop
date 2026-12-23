@@ -22,7 +22,7 @@ describe('поки даних магазину немає', () => {
     renderApp('/contacts')
     await screen.findByRole('heading', { level: 1, name: 'Контакти' })
     expect(screen.getByText('Телефон')).toBeInTheDocument()
-    for (const label of ['Email', 'Графік', 'Продавець']) expect(screen.queryByText(label)).not.toBeInTheDocument()
+    for (const label of ['Email', 'Продавець']) expect(screen.queryByText(label)).not.toBeInTheDocument()
   })
 
   it.each(['/offer', '/privacy'])('%s чесно каже, що це чернетка', async (path) => {
@@ -33,5 +33,20 @@ describe('поки даних магазину немає', () => {
 
   it('порожнє поле — порожній рядок, а не вигаданий факт', () => {
     for (const value of Object.values(SHOP)) expect(String(value)).not.toMatch(/\[/)
+  })
+})
+
+describe('дані магазину від власника', () => {
+  it('контакти: місто й графік', async () => {
+    installFakeApi()
+    renderApp('/contacts')
+    expect(await screen.findByText(/^м\. Київ, вул\. Андрія Малишка, 3а/)).toBeInTheDocument()
+    expect(screen.getByText('Щодня 9:00–19:00', { selector: 'dd' })).toBeInTheDocument()
+  })
+
+  it('доставка: строк відправки', async () => {
+    installFakeApi()
+    renderApp('/delivery')
+    expect(await screen.findByText(/Відправляємо протягом 1–2 робочих днів\./)).toBeInTheDocument()
   })
 })
