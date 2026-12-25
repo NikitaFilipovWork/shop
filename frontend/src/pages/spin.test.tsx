@@ -38,11 +38,17 @@ const open = async (over: object) => {
   renderApp('/product/riukzak-kite')
   return screen.findByRole('img', { name: backpackDetail.name })
 }
+const openSpin = async (over: object) => {
+  installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: { ...backpackDetail, images: [photo], spin: frames, ...over } } : undefined))
+  renderApp('/product/riukzak-kite')
+  await screen.findByRole('slider', { name: /Оберт товару/ })
+  return firstFrame()
+}
+const firstFrame = () => within(spin()).getByRole('presentation', { hidden: true })
 const spin = () => screen.getByRole('slider', { name: /Оберт товару/ })
 const shown = () => within(spin()).getByRole('presentation', { hidden: true }).getAttribute('src')
 const startSpin = async (over: object = {}) => {
-  fireEvent.load(await open({ spin: frames, ...over }))
-  await userEvent.click(screen.getByRole('button', { name: 'Покрутити 360°' }))
+  fireEvent.load(await openSpin(over))
   await waitFor(() => expect(requested).toHaveLength(24))
 }
 const at = (clientX: number, clientY = 100) => ({ pointerId: 1, button: 0, pointerType: 'mouse', clientX, clientY })
@@ -55,8 +61,8 @@ const drag = (from: number, to: number) => {
 }
 
 describe('кадри 360°', () => {
-  it('вантажаться лише після першого фото', async () => {
-    const main = await open({ spin: frames })
+  it('стоять першими, а решта кадрів вантажиться лише після першого', async () => {
+    const main = await openSpin({})
     expect(requested).toEqual([])
     fireEvent.load(main)
     await waitFor(() => expect(new Set(requested)).toEqual(new Set(frames)))
@@ -127,34 +133,57 @@ describe('кадри 360°', () => {
     expect([frames[0], frames[2]]).toContain(shown())
   })
 
-  it('можна повернутися до фото й купити не виходячи з оберту', async () => {
+  it('далі в тій самій галереї — фото; купити можна не виходячи з оберту', async () => {
     await startSpin()
     await userEvent.click(screen.getAllByRole('button', { name: 'Купити' })[0])
     expect(await screen.findByText(/Додано в кошик/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Назад до фото' }))
-    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Покрутити 360°' })).toHaveFocus()
-  })
-
-  it('фото немає, а кадри є — на місці фото перший кадр', async () => {
-    const main = await open({ images: [], spin: frames })
-    expect(main).toHaveAttribute('src', frames[0])
+    expect(screen.getByRole('img', { name: `${backpackDetail.name}` })).toHaveAttribute('src', photo.url)
+    await userEvent.click(screen.getByRole('button', { name: 'Фото 1 з 1' })) // крапка на телефоні
+    expect(spin()).toBeInTheDocument()
   })
 })
 
 describe('3D-модель', () => {
   const model = '/media/products/1/a.glb'
+  const second = { url: '/media/products/1/second.webp', variant_id: null }
+  const dot = (name: string) => screen.getByRole('button', { name })
+  const openModelPage = async (images: object[]) => {
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: { ...backpackDetail, images, model } } : undefined))
+    const page = renderApp('/product/riukzak-kite')
+    await screen.findByRole('group', { name: /3D-модель/ })
+    return page
+  }
 
-  it('бібліотека й модель вантажаться лише після натискання', async () => {
-    fireEvent.load(await open({ model }))
+  it('стоїть першою і відкривається сама, щойно показалося перше фото; далі йдуть фото', async () => {
+    const { container } = await openModelPage([photo, second])
+    const poster = container.querySelector('.turn__poster')!
+    expect(poster).toHaveAttribute('src', photo.url)
     expect(openModel).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: '3D-модель' }))
+    fireEvent.load(poster)
     await waitFor(() => expect(openModel).toHaveBeenCalledWith(expect.anything(), model, expect.anything()))
+    await waitFor(() => expect(container.querySelector('.turn__poster')).toBeNull()) // фото-заставку змінила модель
+    const items = [...container.querySelectorAll('.gallery__item')]
+    expect(within(items[0] as HTMLElement).getByRole('group', { name: /3D-модель/ })).toBeInTheDocument()
+    expect(items.slice(1).map((i) => i.querySelector('img')?.getAttribute('src'))).toEqual([photo.url, second.url])
+
+    expect(dot('3D-модель')).toHaveAttribute('aria-current', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Наступне фото' }))
+    expect(dot('Фото 1 з 2')).toHaveAttribute('aria-current', 'true')
   })
 
-  it('стрілки повертають, кнопки наближають, закриття звільняє памʼять', async () => {
-    await open({ model })
-    await userEvent.click(screen.getByRole('button', { name: '3D-модель' }))
+  it.each([{ saveData: true }, { effectiveType: '3g' }])('повільний інтернет чи економія трафіку (%o): модель — на прохання', async (connection) => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { connection }))
+    const { container } = await openModelPage([photo])
+    fireEvent.load(container.querySelector('.turn__poster')!)
+    const show = await screen.findByRole('button', { name: 'Показати в 3D' })
+    expect(openModel).not.toHaveBeenCalled()
+    await userEvent.click(show)
+    await waitFor(() => expect(openModel).toHaveBeenCalled())
+  })
+
+  it('стрілки повертають, кнопки наближають', async () => {
+    const { container } = await openModelPage([photo])
+    fireEvent.load(container.querySelector('.turn__poster')!)
     const stage = await screen.findByRole('group', { name: /3D-модель/ })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Збільшити' })).toBeEnabled())
     stage.focus()
@@ -163,16 +192,14 @@ describe('3D-модель', () => {
     expect(scene.reset).toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Збільшити' }))
     expect(scene.zoom).toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Назад до фото' }))
-    expect(scene.dispose).toHaveBeenCalled()
   })
 
-  it('не відкрилася — пояснюємо, а фото лишається за одне натискання', async () => {
+  it('не відкрилася — фото лишається на місці, пояснюємо чому', async () => {
     openModel.mockRejectedValue(new Error('WebGL'))
-    await open({ model })
-    await userEvent.click(screen.getByRole('button', { name: '3D-модель' }))
+    const { container } = await openModelPage([photo])
+    fireEvent.load(container.querySelector('.turn__poster')!)
     expect(await screen.findByText(/Не вдалося показати 3D-модель/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Назад до фото' })).toBeInTheDocument()
+    expect(container.querySelector('.turn__poster')).toHaveAttribute('src', photo.url)
   })
 })
 
@@ -221,8 +248,14 @@ describe('пробний товар на тестовому сайті', () => {
     real.unmount()
 
     vi.stubEnv('VITE_DEMO', '1')
-    show()
-    await userEvent.click(await screen.findByRole('button', { name: '3D-модель' }))
+    // Модель приїздить пізніше за фото: стрічка на телефоні має повернутися до неї, а не лишитися на фото.
+    const scrolled = vi.fn()
+    Element.prototype.scrollTo = scrolled as never
+    const { container } = show()
+    expect(await screen.findByRole('button', { name: '3D-модель' })).toHaveAttribute('aria-current', 'true')
+    expect(scrolled).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0 }))
+    delete (Element.prototype as { scrollTo?: unknown }).scrollTo
+    fireEvent.load(container.querySelector('.turn__poster')!)
     await waitFor(() => expect(openModel.mock.lastCall?.[1]).toContain(slug))
     expect(screen.getByRole('link', { name: /рюкзак у 3D/ })).toHaveAttribute('href', `/product/${slug}`)
   })

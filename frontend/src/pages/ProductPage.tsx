@@ -223,6 +223,8 @@ function ProductView({ product }: { product: ProductDetail }) {
   )
 }
 
+const SPECS = 6 // довший список згорнуто: на комп'ютері блок покупки має вміщатися в екран
+
 /** Таблиця характеристик — дані з Торгсофту, далі характеристики з Vivat. */
 function Specs({ product, variant }: { product: ProductDetail; variant: Variant }) {
   const rows: [string, string][] = []
@@ -234,18 +236,25 @@ function Specs({ product, variant }: { product: ProductDetail; variant: Variant 
   // Те, що вже показали з наших даних (бренд, колір…), вдруге не повторюємо.
   const shown = new Set(rows.map(([k]) => k.toLowerCase()))
   for (const s of product.specs) if (!shown.has(s.name.toLowerCase())) rows.push([s.name, s.value])
+  const [all, setAll] = useState(false)
   if (rows.length === 0) return null
+  const long = !all && rows.length > SPECS + 2
   return (
     <section aria-labelledby="specs-title">
       <h2 id="specs-title">Характеристики</h2>
       <dl className="specs">
-        {rows.map(([k, v], i) => (
+        {(long ? rows.slice(0, SPECS) : rows).map(([k, v], i) => (
           <div key={i} className="specs__row">
             <dt>{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
       </dl>
+      {long && (
+        <button type="button" className="btn specs__all" onClick={() => setAll(true)}>
+          Усі характеристики ({rows.length})
+        </button>
+      )}
     </section>
   )
 }

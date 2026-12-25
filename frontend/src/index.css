@@ -940,9 +940,13 @@ a:hover {
 }
 @media (min-width: 900px) {
   .product {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     gap: 24px;
     align-items: start;
+  }
+  .product > .product__info {
+    position: sticky;
+    top: 16px;
   }
 }
 .product__media {
@@ -959,19 +963,42 @@ a:hover {
   height: 100%;
   object-fit: contain;
 }
+/* Галерея. Телефон — стрічка з крапками, комп'ютер — велике перше й плитка по дві. */
 .gallery {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   min-width: 0;
 }
-.gallery__main {
-  background: #fff;
-  border: 1px solid var(--line);
-  touch-action: pan-y;
+.gallery__frame {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
 }
-.gallery__main img {
+.gallery__strip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.gallery__item {
+  position: relative;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  background: linear-gradient(#fafafd, #e6e8f2);
+}
+.gallery__spin {
+  height: 100%;
+}
+.gallery__item img {
+  display: block;
+  width: 100%;
+  height: 100%;
   padding: 16px;
+  object-fit: contain;
+  mix-blend-mode: multiply; /* фото знято на білому: біле зникає, товар стоїть на тлі */
 }
 .gallery__arrow {
   position: absolute;
@@ -988,62 +1015,95 @@ a:hover {
   justify-content: center;
   cursor: pointer;
 }
-.gallery__arrow:hover {
-  background: #fff;
-  border-color: var(--field);
-}
 .gallery__arrow--prev {
   left: 10px;
 }
 .gallery__arrow--next {
   right: 10px;
 }
-.gallery__counter {
-  position: absolute;
-  bottom: 10px;
-  right: 12px;
-  font-size: 13px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgb(28 34 112 / 0.7);
-  color: #fff;
-}
-.gallery__main:not(.gallery__main--turn) {
-  perspective: 900px;
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .gallery__main > img {
-    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-    transition: transform 0.2s ease-out;
-  }
-}
-/* Товар, який можна крутити: кадри 360° або 3D-модель */
-.gallery__views {
+.gallery__dots {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding-top: 8px;
 }
-.gallery__views button {
-  min-height: 44px;
-  padding: 0 18px;
+.gallery__dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: var(--deep);
-  color: #fff;
-  font: 600 14px var(--font);
+  background: none;
   cursor: pointer;
 }
-.gallery__views button:hover {
-  background: var(--deep-chip);
+.gallery__dot span {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--deep);
+  border-radius: 50%;
 }
-.gallery .gallery__main--turn {
-  aspect-ratio: 1; /* на телефоні теж квадрат: видно весь товар */
-  max-height: none;
+.gallery__dot--turn {
+  width: auto;
+  padding: 0 6px;
 }
-.gallery__main--turn[class*='tint-'] {
-  background: var(--paper, #c5dcec);
+.gallery__dot--turn span {
+  width: auto;
+  height: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--deep);
+  font: 700 13px var(--font);
 }
-.gallery__main--turn :focus-visible {
+.gallery__dot[aria-current='true'] span {
+  background: var(--deep);
+  color: #fff;
+}
+.gallery__all,
+.specs__all {
+  border: 1.5px solid var(--deep);
+  background: #fff;
+  color: var(--deep);
+}
+.gallery__all {
+  display: none;
+}
+@media (min-width: 900px) {
+  .gallery__strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: visible;
+  }
+  .gallery__item {
+    width: auto;
+  }
+  .gallery__item:first-child {
+    grid-column: span 2;
+    aspect-ratio: 10 / 9; /* товар видно цілком на звичайному ноутбуці */
+  }
+  .gallery__item:nth-child(even):last-child {
+    grid-column: span 2;
+    aspect-ratio: 2;
+  }
+  .gallery__item--more,
+  .gallery__arrow,
+  .gallery__dots {
+    display: none;
+  }
+  .gallery__all {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .gallery__item > img {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform 0.15s ease-out;
+  }
+}
+.gallery__item :focus-visible {
   outline-offset: 3px;
 }
 .turn {
@@ -1064,6 +1124,18 @@ a:hover {
 .turn img {
   padding: 0;
   pointer-events: none;
+}
+img.turn__poster {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+button.turn__hint {
+  min-height: 44px;
+  border: 0;
+  font: 600 14px var(--font);
+  cursor: pointer;
+  pointer-events: auto;
 }
 .turn canvas {
   display: block;
@@ -1134,34 +1206,12 @@ a:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.gallery__thumbs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  padding-bottom: 2px;
-}
-.gallery__thumb {
-  flex: none;
-  width: 68px;
-  height: 68px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 2px solid var(--line);
-  background: #fff;
-  cursor: pointer;
-}
-.gallery__thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.gallery__thumb--active {
-  border-color: var(--deep);
-}
 .specs {
   margin: 0;
   display: grid;
+}
+.specs__all {
+  margin-top: 12px;
 }
 .specs__row {
   display: grid;

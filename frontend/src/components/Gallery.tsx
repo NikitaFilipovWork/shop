@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronIcon, ProductGlyph } from './icons'
 import { ModelViewer } from './ModelViewer'
 import { Spin, useFrames } from './Spin'
 
 type Image = { url: string; thumb?: string | null; variant_id: number | null }
+type Connection = { saveData?: boolean; effectiveType?: string }
 
 const NONE: string[] = []
 const TILT = 10 // градусів від краю до краю: фото лише ледь нахиляється
+const GRID = 6 // стільки менших фото на комп'ютері видно одразу під великим
 
-/** Галерея як у великих магазинах: головне фото, стрілки, мініатюри, свайп на телефоні.
- *  activeVariant — обраний колір: якщо в нього є своє фото, показуємо його.
- *  Є кадри 360° чи 3D-модель — поверх фото кнопки, що їх відкривають. */
+/** Модель і кадри важчі за фото: на повільному чи дорогому інтернеті самі не відкриваються. */
+const slowNetwork = () => {
+  const c = (navigator as { connection?: Connection }).connection
+  return c?.saveData === true || /2g|3g/.test(c?.effectiveType ?? '')
+}
+
+const tilt = (e: PointerEvent<HTMLDivElement>, on: boolean) => {
+  if (on && e.pointerType !== 'mouse') return
+  const box = e.currentTarget.getBoundingClientRect()
+  const part = (at: number, size: number) => (on ? Math.round((at / size - 0.5) * TILT * 10) / 10 : 0)
+  e.currentTarget.style.setProperty('--tilt-y', `${part(e.clientX - box.left, box.width)}deg`)
+  e.currentTarget.style.setProperty('--tilt-x', `${-part(e.clientY - box.top, box.height)}deg`)
+}
+
+/** Галерея товару: першим великим — те, що можна крутити (3D-модель, кадри 360°), далі фото.
+ *  Комп'ютер: плитка по дві в ряд. Телефон: стрічка, яку гортають пальцем, стрілками чи крапками.
+ *  activeVariant — обраний колір: його фото стає першим серед фото. */
 export function Gallery({
-  images: photos,
+  images,
   spin = NONE,
   model = null,
   alt,
@@ -26,138 +42,123 @@ export function Gallery({
   alt: string
   activeVariant: number
   category: string | null
-  badge?: React.ReactNode
+  badge?: ReactNode
 }) {
-  const images = photos.length > 0 || spin.length === 0 ? photos : [{ url: spin[0], variant_id: null }]
-  const variantIndex = images.findIndex((i) => i.variant_id === activeVariant)
-  // Обраний колір «перемикає» галерею на своє фото; далі покупець гортає сам.
-  const [state, setState] = useState({ variant: activeVariant, index: Math.max(variantIndex, 0) })
-  let index = state.index
-  if (state.variant !== activeVariant) {
-    index = variantIndex >= 0 ? variantIndex : state.index
-    setState({ variant: activeVariant, index })
-  }
-  const go = (i: number) => setState({ variant: activeVariant, index: (i + images.length) % images.length })
-  const touchX = useRef<number | null>(null)
+  const own = images.filter((i) => i.variant_id === activeVariant)
+  const photos = own.length > 0 ? [...own, ...images.filter((i) => i.variant_id !== activeVariant)] : images
+  const poster = photos[0]?.url ?? spin[0]
+  const [slow] = useState(slowNetwork)
+  // Решта кадрів вантажиться після першої картинки, щоб не гальмувати сторінку.
+  const [ready, setReady] = useState(false)
+  const [wanted, setWanted] = useState(!slow)
+  const frames = useFrames(spin, ready && wanted)
+  const [all, setAll] = useState(false)
 
-  const [view, setView] = useState<'photo' | 'spin' | 'model'>('photo')
-  const [photoReady, setPhotoReady] = useState(false)
-  // Кадри важчі за фото: тягнемо їх після першого фото, а в режимі економії трафіку — лише на прохання.
-  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
-  const frames = useFrames(spin, view === 'spin' || (photoReady && !saving))
-  const back = useRef<HTMLButtonElement>(null)
-  const openers = useRef({ spin: null as HTMLButtonElement | null, model: null as HTMLButtonElement | null })
-  const opened = useRef<'spin' | 'model' | null>(null)
-  // Натиснута кнопка зникає — фокус переходить на ту, що її змінила.
-  useEffect(() => {
-    if (view !== 'photo') {
-      opened.current = view
-      back.current?.focus()
-    } else if (opened.current) {
-      openers.current[opened.current]?.focus()
-      opened.current = null
-    }
-  }, [view])
-
-  const turnable = spin.length > 0 || Boolean(model)
-  const tilt = (e: PointerEvent<HTMLDivElement>, on: boolean) => {
-    if (turnable || (on && e.pointerType !== 'mouse')) return
-    const box = e.currentTarget.getBoundingClientRect()
-    const part = (at: number, size: number) => (on ? Math.round((at / size - 0.5) * TILT * 10) / 10 : 0)
-    e.currentTarget.style.setProperty('--tilt-y', `${part(e.clientX - box.left, box.width)}deg`)
-    e.currentTarget.style.setProperty('--tilt-x', `${-part(e.clientY - box.top, box.height)}deg`)
+  const items: { key: string; label: string; short?: string; body: ReactNode }[] = []
+  if (model) items.push({ key: model, label: '3D-модель', short: '3D', body: <ModelViewer key={model} url={model} alt={alt} poster={poster} auto={!slow} /> })
+  if (spin.length > 0) {
+    const body = (
+      <div className="gallery__spin" onPointerDown={() => setWanted(true)} onKeyDown={() => setWanted(true)}>
+        <Spin frames={spin} {...frames} alt={alt} onFirst={() => setReady(true)} />
+      </div>
+    )
+    items.push({ key: 'spin', label: 'Покрутити 360°', short: '360°', body })
   }
-  const buttons = turnable && (
-    <div className="gallery__views">
-      {view !== 'photo' && (
-        <button type="button" ref={back} onClick={() => setView('photo')}>
-          Назад до фото
-        </button>
-      )}
-      {spin.length > 0 && view !== 'spin' && (
-        <button type="button" ref={(el) => void (openers.current.spin = el)} onClick={() => setView('spin')}>
-          Покрутити 360°
-        </button>
-      )}
-      {model && view !== 'model' && (
-        <button type="button" ref={(el) => void (openers.current.model = el)} onClick={() => setView('model')}>
-          3D-модель
-        </button>
-      )}
-    </div>
+  const turnable = items.length
+  photos.forEach((img, i) =>
+    items.push({
+      key: img.url,
+      label: `Фото ${i + 1} з ${photos.length}`,
+      body: <img src={img.url} alt={i === 0 ? alt : `${alt}, фото ${i + 1}`} loading={items.length > 0 ? 'lazy' : undefined} />,
+    }),
   )
 
-  if (view !== 'photo') {
-    return (
-      <div className="gallery">
-        <div className={`product__media gallery__main gallery__main--turn${view === 'model' ? ` tint-${category ?? 'other'}` : ''}`}>
-          {view === 'spin' ? <Spin frames={spin} {...frames} alt={alt} /> : <ModelViewer url={model!} alt={alt} />}
-        </div>
-        {buttons}
-      </div>
-    )
+  const strip = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(0)
+  const go = (i: number) => {
+    setIndex(i)
+    const el = strip.current
+    el?.scrollTo?.({ left: i * el.clientWidth, behavior: !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
   }
-  if (images.length === 0) {
-    return (
-      <div className="gallery">
-        <div className={`product__media tint-${category ?? 'other'}`}>
-          <ProductGlyph category={category} size={180} />
-          {badge}
-        </div>
-        {buttons}
-      </div>
-    )
-  }
+  // Модель додалася вже після фото — вона перша, тож показуємо її, а не місце, де зупинилася стрічка.
+  useEffect(() => {
+    if (turnable > 0) strip.current?.scrollTo?.({ left: 0, behavior: 'instant' })
+  }, [turnable])
+  // Обрали колір — на телефоні стрічка повертається до його фото.
+  const shown = useRef(activeVariant)
+  const first = own.length > 0 ? turnable : null
+  useEffect(() => {
+    if (shown.current === activeVariant) return
+    shown.current = activeVariant
+    const el = strip.current
+    if (first !== null) el?.scrollTo?.({ left: first * el.clientWidth, behavior: 'instant' }) // onScroll оновить крапки
+  }, [activeVariant, first])
 
-  const current = images[Math.min(index, images.length - 1)]
-  const many = images.length > 1
+  if (items.length === 0) {
+    return (
+      <div className={`product__media tint-${category ?? 'other'}`}>
+        <ProductGlyph category={category} size={180} />
+        {badge}
+      </div>
+    )
+  }
+  const rest = !all && items.length > GRID + 2 // заради одного фото кнопку не показуємо
+  const canTilt = turnable === 0
 
   return (
     <div className="gallery">
-      <div
-        className="product__media gallery__main"
-        onPointerMove={(e) => tilt(e, true)}
-        onPointerLeave={(e) => tilt(e, false)}
-        onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
-        onTouchEnd={(e) => {
-          if (touchX.current === null) return
-          const dx = e.changedTouches[0].clientX - touchX.current
-          touchX.current = null
-          if (many && Math.abs(dx) > 40) go(index + (dx < 0 ? 1 : -1))
-        }}
-      >
-        <img src={current.url} alt={alt} onLoad={() => setPhotoReady(true)} />
-        {badge}
-        {many && (
-          <>
-            <button type="button" className="gallery__arrow gallery__arrow--prev" aria-label="Попереднє фото" onClick={() => go(index - 1)}>
-              <ChevronIcon dir="left" />
-            </button>
-            <button type="button" className="gallery__arrow gallery__arrow--next" aria-label="Наступне фото" onClick={() => go(index + 1)}>
-              <ChevronIcon />
-            </button>
-            <span className="gallery__counter" aria-hidden="true">
-              {index + 1} / {images.length}
-            </span>
-          </>
+      <div className="gallery__frame">
+        <div
+          ref={strip}
+          className="gallery__strip"
+          onScroll={(e) => {
+            const { scrollLeft, clientWidth } = e.currentTarget
+            if (clientWidth) setIndex(Math.min(items.length - 1, Math.round(scrollLeft / clientWidth)))
+          }}
+        >
+          {items.map((item, i) => (
+            <div
+              key={item.key}
+              className={`gallery__item${rest && i > GRID ? ' gallery__item--more' : ''}`}
+              onPointerMove={canTilt ? (e) => tilt(e, true) : undefined}
+              onPointerLeave={canTilt ? (e) => tilt(e, false) : undefined}
+            >
+              {item.body}
+              {i === 0 && badge}
+            </div>
+          ))}
+        </div>
+        {index > 0 && (
+          <button type="button" className="gallery__arrow gallery__arrow--prev" aria-label="Попереднє фото" onClick={() => go(index - 1)}>
+            <ChevronIcon dir="left" />
+          </button>
+        )}
+        {index < items.length - 1 && (
+          <button type="button" className="gallery__arrow gallery__arrow--next" aria-label="Наступне фото" onClick={() => go(index + 1)}>
+            <ChevronIcon />
+          </button>
         )}
       </div>
-      {buttons}
-      {many && (
-        <div className="gallery__thumbs">
-          {images.map((img, i) => (
+      {items.length > 1 && (
+        <div className="gallery__dots">
+          {items.map((item, i) => (
             <button
-              key={img.url}
+              key={item.key}
               type="button"
-              className={`gallery__thumb${i === index ? ' gallery__thumb--active' : ''}`}
-              aria-label={`Фото ${i + 1} з ${images.length}`}
-              aria-pressed={i === index}
+              className={item.short ? 'gallery__dot gallery__dot--turn' : 'gallery__dot'}
+              aria-label={item.label}
+              aria-current={i === index}
               onClick={() => go(i)}
             >
-              <img src={img.thumb ?? img.url} alt="" loading="lazy" />
+              <span aria-hidden="true">{item.short}</span>
             </button>
           ))}
         </div>
+      )}
+      {rest && (
+        <button type="button" className="btn gallery__all" onClick={() => setAll(true)}>
+          Усі фото ({photos.length})
+        </button>
       )}
     </div>
   )

@@ -21,13 +21,16 @@ class Glb:
         s.mats.append(m); return len(s.mats) - 1
     def mesh(s, v, f, uv, mat, n=None):
         v = np.asarray(v, 'f4'); f = np.asarray(f, 'u4').reshape(-1, 3); n = normals(v.astype(float), f) if n is None else n
+        lo, hi = v.min(0), v.max(0); mid, half = (lo + hi) / 2, float(max((hi - lo).max() / 2, 1e-6))   # KHR_mesh_quantization: удвічі легше
+        pad = lambda a, t: np.c_[a, np.zeros(len(a))].round().astype(t)
         def acc(a, t, ct, tgt, **k): s.acc.append({'bufferView': s.view(a.tobytes(), tgt), 'componentType': ct, 'count': a.size if t == 'SCALAR' else len(a), 'type': t, **k}); return len(s.acc) - 1
-        at = {'POSITION': acc(v, 'VEC3', 5126, 34962, min=v.min(0).tolist(), max=v.max(0).tolist()), 'NORMAL': acc(n.astype('f4'), 'VEC3', 5126, 34962)}
-        if uv is not None: at['TEXCOORD_0'] = acc(np.asarray(uv, 'f4'), 'VEC2', 5126, 34962)
+        at = {'POSITION': acc(q := pad((v - mid) / half * 32767, 'i2'), 'VEC3', 5122, 34962, normalized=True, min=q[:, :3].min(0).tolist(), max=q[:, :3].max(0).tolist()), 'NORMAL': acc(pad(n * 127, 'i1'), 'VEC3', 5120, 34962, normalized=True)}
+        for k in at.values(): s.views[s.acc[k]['bufferView']]['byteStride'] = 8 if s.acc[k]['componentType'] == 5122 else 4
+        if uv is not None: at['TEXCOORD_0'] = acc((np.clip(uv, 0, 1) * 65535).round().astype('u2'), 'VEC2', 5123, 34962, normalized=True)
         i = f.astype('u2' if len(v) < 65535 else 'u4').ravel()
-        s.meshes.append({'primitives': [{'attributes': at, 'indices': acc(i, 'SCALAR', 5123 if len(v) < 65535 else 5125, 34963), 'material': mat}]}); s.nodes.append({'mesh': len(s.meshes) - 1})
+        s.meshes.append({'primitives': [{'attributes': at, 'indices': acc(i, 'SCALAR', 5123 if len(v) < 65535 else 5125, 34963), 'material': mat}]}); s.nodes.append({'mesh': len(s.meshes) - 1, 'translation': mid.tolist(), 'scale': [half] * 3})
     def save(s, path):
         s.bin += b'\0' * (-len(s.bin) % 4); r = len(s.nodes)
-        g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [r]}], 'nodes': s.nodes + [{'children': list(range(r)), 'scale': [.1] * 3}], 'meshes': s.meshes, 'materials': s.mats, 'textures': s.tex, 'images': s.img, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}], 'accessors': s.acc, 'bufferViews': s.views, 'buffers': [{'byteLength': len(s.bin)}]}
+        g = {'asset': {'version': '2.0'}, 'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': [r]}], 'nodes': s.nodes + [{'children': list(range(r)), 'scale': [.1] * 3}], 'meshes': s.meshes, 'materials': s.mats, 'textures': s.tex, 'images': s.img, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}], 'accessors': s.acc, 'bufferViews': s.views, 'buffers': [{'byteLength': len(s.bin)}]}
         j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4)
         open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(s.bin)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(s.bin), 0x004E4942) + s.bin)

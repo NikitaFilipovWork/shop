@@ -4,15 +4,18 @@ import { ZoomButtons } from './ZoomButtons'
 
 const TURN = Math.PI / 12
 
-/** 3D-модель товару. Бібліотека three.js — окремий файл: вантажиться лише тут, коли покупець відкрив модель. */
-export function ModelViewer({ url, alt }: { url: string; alt: string }) {
+/** 3D-модель товару. Бібліотека three.js — окремий файл: вантажиться лише тут.
+ *  poster — фото, яке видно, поки модель вантажиться; сама модель починає вантажитися після нього. */
+export function ModelViewer({ url, alt, poster, auto = true }: { url: string; alt: string; poster?: string; auto?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<ModelScene | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [progress, setProgress] = useState<number | null>(null)
   const [touched, setTouched] = useState(false)
+  const [started, setStarted] = useState(!poster)
 
   useEffect(() => {
+    if (!started) return
     let closed = false
     const open = async () => {
       const { openModel } = await import('../lib/modelScene')
@@ -28,7 +31,7 @@ export function ModelViewer({ url, alt }: { url: string; alt: string }) {
       scene.current?.dispose()
       scene.current = null
     }
-  }, [url])
+  }, [url, started])
 
   const onKeyDown = (e: KeyboardEvent) => {
     const act: Record<string, (() => void) | undefined> = {
@@ -46,9 +49,12 @@ export function ModelViewer({ url, alt }: { url: string; alt: string }) {
 
   if (state === 'failed') {
     return (
-      <p role="alert" className="turn__message">
-        Не вдалося показати 3D-модель. Подивіться фото товару.
-      </p>
+      <>
+        {poster && <img className="turn__poster" src={poster} alt={alt} />}
+        <p role="status" className={poster ? 'turn__hint' : 'turn__message'}>
+          Не вдалося показати 3D-модель{poster ? ', тому тут фото' : ''}
+        </p>
+      </>
     )
   }
   const ready = state === 'ready'
@@ -63,14 +69,20 @@ export function ModelViewer({ url, alt }: { url: string; alt: string }) {
         onKeyDown={onKeyDown}
         onPointerDown={() => setTouched(true)}
       />
-      {!ready && (
-        <div className="turn__message" role="status">
+      {!ready && poster && <img className="turn__poster" src={poster} alt="" onLoad={() => auto && setStarted(true)} onError={() => auto && setStarted(true)} />}
+      {!started && !auto && (
+        <button type="button" className="turn__hint" onClick={() => setStarted(true)}>
+          Показати в 3D
+        </button>
+      )}
+      {!ready && started && (
+        <div className={poster ? 'turn__hint' : 'turn__message'} role="status">
           Завантажуємо 3D-модель…
           <progress className="turn__progress" max={1} value={progress ?? undefined} aria-label="Завантаження моделі" />
         </div>
       )}
       {ready && !touched && <p className="turn__hint">Потягніть, щоб покрутити</p>}
-      <ZoomButtons onIn={ready ? () => scene.current?.zoom(0.8) : null} onOut={ready ? () => scene.current?.zoom(1.25) : null} />
+      {ready && <ZoomButtons onIn={() => scene.current?.zoom(0.8)} onOut={() => scene.current?.zoom(1.25)} />}
     </>
   )
 }

@@ -18,20 +18,44 @@ const withPhotos = {
 }
 
 describe('сторінка товару', () => {
-  it('галерея: усі фото мініатюрами, клік змінює головне фото', async () => {
+  it('галерея: усі фото одразу, перше — велике; на телефоні крапки й стрілки гортають', async () => {
     installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: withPhotos } : undefined))
     renderApp('/product/riukzak-kite')
 
     const main = await screen.findByRole('img', { name: 'Рюкзак шкільний Kite' })
     expect(main).toHaveAttribute('src', '/media/p/1.jpg')
-    const thumbs = screen.getAllByRole('button', { name: /^Фото \d з 3$/ })
-    expect(thumbs).toHaveLength(3)
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite, фото 2' })).toHaveAttribute('src', '/media/p/2.jpg')
+    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite, фото 3' })).toHaveAttribute('src', '/media/p/black.jpg')
+    const dot = (n: number) => screen.getByRole('button', { name: `Фото ${n} з 3` })
+    expect(dot(1)).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByRole('button', { name: 'Попереднє фото' })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Фото 2 з 3' }))
-    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/p/2.jpg')
-
+    await userEvent.click(dot(2))
+    expect(dot(2)).toHaveAttribute('aria-current', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Наступне фото' }))
-    expect(screen.getByRole('img', { name: 'Рюкзак шкільний Kite' })).toHaveAttribute('src', '/media/p/black.jpg')
+    expect(dot(3)).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByRole('button', { name: 'Наступне фото' })).not.toBeInTheDocument()
+  })
+
+  it('багато фото: на компʼютері спершу шість, решта — за кнопкою', async () => {
+    const images = Array.from({ length: 12 }, (_, i) => ({ url: `/media/p/${i}.jpg`, variant_id: null }))
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: { ...withPhotos, images } } : undefined))
+    const { container } = renderApp('/product/riukzak-kite')
+    const all = await screen.findByRole('button', { name: 'Усі фото (12)' })
+    expect(container.querySelectorAll('.gallery__item--more')).toHaveLength(5) // перше велике + шість
+    await userEvent.click(all)
+    expect(container.querySelectorAll('.gallery__item--more')).toHaveLength(0)
+    expect(all).not.toBeInTheDocument()
+  })
+
+  it('довгий список характеристик згорнуто, щоб кнопка «Купити» лишалася поруч', async () => {
+    const specs = Array.from({ length: 20 }, (_, i) => ({ name: `Властивість ${i}`, value: 'так' }))
+    installFakeApi((u) => (u.pathname === '/api/products/riukzak-kite' ? { body: { ...withPhotos, specs } } : undefined))
+    renderApp('/product/riukzak-kite')
+    const more = await screen.findByRole('button', { name: /Усі характеристики/ })
+    expect(screen.queryByText('Властивість 19')).not.toBeInTheDocument()
+    await userEvent.click(more)
+    expect(screen.getByText('Властивість 19')).toBeInTheDocument()
   })
 
   it('вибір кольору показує фото цього кольору', async () => {
@@ -226,8 +250,8 @@ describe('оформлення запам’ятовує контакти', () =
   })
 })
 
-describe('мініатюри галереї', () => {
-  it('використовують легкі мініатюри, головне фото — велике', async () => {
+describe('фото галереї', () => {
+  it('перше вантажиться одразу, решта — коли до них догорнули', async () => {
     const { installFakeApi, backpackDetail: productDetail } = await import('../test/fakeApi')
     installFakeApi((u) =>
       u.pathname === `/api/products/${productDetail.slug}`
@@ -246,9 +270,11 @@ describe('мініатюри галереї', () => {
     const { container } = renderApp(`/product/${productDetail.slug}`)
     const { screen } = await import('@testing-library/react')
     await screen.findByRole('button', { name: 'Фото 2 з 2' })
-    const srcs = [...container.querySelectorAll('.gallery img')].map((i) => i.getAttribute('src'))
-    expect(srcs[0]).toBe('/media/a.webp')
-    expect(srcs.slice(1)).toEqual(['/media/thumbs/a.webp', '/media/thumbs/b.webp'])
+    const [first, second] = container.querySelectorAll('.gallery img')
+    expect(first).toHaveAttribute('src', '/media/a.webp')
+    expect(first).not.toHaveAttribute('loading', 'lazy')
+    expect(second).toHaveAttribute('src', '/media/b.webp')
+    expect(second).toHaveAttribute('loading', 'lazy')
   })
 })
 

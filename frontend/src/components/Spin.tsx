@@ -50,7 +50,7 @@ function nearest(loaded: boolean[], index: number): number {
 }
 
 /** Оберт товару на 360°: мишею, пальцем чи стрілками. Повна ширина — повний оберт. */
-export function Spin({ frames, loaded, done, alt }: { frames: string[]; loaded: boolean[]; done: number; alt: string }) {
+export function Spin({ frames, loaded, done, alt, onFirst }: { frames: string[]; loaded: boolean[]; done: number; alt: string; onFirst?: () => void }) {
   const n = frames.length
   const [index, setIndex] = useState(0)
   const [zoom, setZoom] = useState(0)
@@ -127,6 +127,7 @@ export function Spin({ frames, loaded, done, alt }: { frames: string[]; loaded: 
         <img
           src={frames[nearest(loaded, index)]}
           alt=""
+          onLoad={onFirst}
           draggable={false}
           decoding="sync"
           style={{ transform: `translateY(${shift * 100}%) scale(${ZOOMS[zoom]})` }}
