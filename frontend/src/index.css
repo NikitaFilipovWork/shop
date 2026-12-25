@@ -805,7 +805,7 @@ a:hover {
   --paper: #c5dcec;
 }
 [class*='tint-'] {
-  background: var(--paper);
+  background: var(--paper, #c5dcec); /* запасний — для розділів без свого кольору */
   color: var(--deep);
 }
 
