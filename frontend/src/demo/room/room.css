@@ -1,0 +1,300 @@
+/* Кімната школяра. Імена товарів і ціни — паперові ярлички на стіні кольору зошита. */
+.main:has(> .room:not(.room--list)) {
+  max-width: none;
+  padding: 0;
+}
+.room--list {
+  display: grid;
+  gap: 20px;
+}
+.room__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.room:not(.room--list) .room__head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  height: 0;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.room:not(.room--list) .room__head > * {
+  margin: 16px clamp(16px, 3vw, 40px);
+  pointer-events: auto;
+}
+.room h1 {
+  font-size: clamp(20px, 2.2vw, 32px);
+  letter-spacing: -0.02em;
+}
+.room:not(.room--list) .room__title {
+  display: grid;
+  gap: 6px;
+  max-width: 340px;
+  padding: 14px 18px 16px;
+  border-radius: 14px;
+  background: #fff;
+  transition: opacity 0.3s;
+}
+.is-inside:not(.room--list) .room__title {
+  opacity: 0;
+  pointer-events: none;
+}
+.room__switch,
+.room__stops button,
+.room__steps button {
+  font: inherit;
+  color: var(--deep);
+  background: #fff;
+  border: 0;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+.room__switch {
+  flex: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.room__track {
+  position: relative;
+  min-height: 100svh;
+}
+.room__stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: #dfe5f6;
+}
+.room__view,
+.room__view canvas,
+.room__poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.room__poster {
+  object-fit: cover;
+  filter: blur(6px);
+  transform: scale(1.03);
+}
+.room__view {
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+.is-ready .room__view {
+  opacity: 1;
+}
+.room__loading {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: #fff;
+}
+.room__loading progress {
+  width: 200px;
+  accent-color: var(--deep);
+}
+
+/* Ярлички: нитка від речі до папірця з ціною. Місце (translate) задає сцена. */
+.room__tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.room__tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, calc(-100% - 12px));
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 1px 0 var(--deep);
+  font: inherit;
+  font-weight: 700;
+  color: var(--deep);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s;
+  cursor: pointer;
+}
+.room__tag.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.room__tag::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1px);
+  top: 100%;
+  height: 14px;
+  width: 1.5px;
+  background: var(--deep);
+}
+/* Папірець невеликий, а влучати пальцем має бути легко. */
+.room__tag::after {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+}
+.room__tag:hover {
+  background: var(--deep);
+  color: #fff;
+}
+.room__tag:focus-visible {
+  outline: 3px solid var(--deep);
+  outline-offset: 2px;
+}
+
+.room__stops {
+  position: absolute;
+  bottom: calc(20px + var(--cut, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 14px;
+  /* Не суцільний білий: під суцільним меню Chrome відкидає частину полотна не з того боку,
+     і вгорі кімнати лишається порожнє місце. */
+  background: rgb(255 255 255 / 0.97);
+}
+.room__stops button {
+  flex: none;
+  background: none;
+}
+.room__stops button:hover {
+  background: #eef1fb;
+}
+.room__stops button[aria-current='true'] {
+  background: var(--deep);
+  color: #fff;
+}
+.is-held .room__stops {
+  visibility: hidden;
+}
+
+.room__card {
+  position: absolute;
+  z-index: 4;
+  right: clamp(16px, 6vw, 96px);
+  top: calc(50% - var(--cut, 0px) / 2);
+  transform: translateY(-50%);
+  width: min(360px, 40vw);
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+  background: #fff;
+  border-radius: 18px;
+}
+.room__card h2 {
+  font-size: 24px;
+  padding-right: 36px;
+  text-wrap: balance;
+}
+.room__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--deep);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.room__close:hover,
+.room__steps button:hover {
+  background: #eef1fb;
+}
+.room__more {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  justify-self: start;
+  padding: 6px 0;
+}
+.room__steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 -10px -10px;
+}
+.room__steps button {
+  padding: 0 8px;
+  font-size: 14px;
+}
+@media (max-width: 759px) {
+  .room__stops {
+    left: 0;
+    right: 0;
+    bottom: var(--cut, 0px);
+    transform: none;
+    border-radius: 0;
+    width: auto;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  }
+  .room__card {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: var(--cut, 0px);
+    width: auto;
+    transform: none;
+    gap: 10px;
+    padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .room:not(.room--list) .room__head > * {
+    margin: 12px;
+  }
+  .room:not(.room--list) .room__title {
+    gap: 2px;
+    padding: 9px 14px 11px;
+    font-size: 14px;
+  }
+  /* Коротко: «Списком». Читач з екрана чує повний підпис. */
+  .room__long {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .room__switch span:last-child {
+    display: inline-block;
+  }
+  .room__switch span:last-child::first-letter {
+    text-transform: uppercase;
+  }
+  .room__card h2 {
+    font-size: 19px;
+  }
+  .room__steps {
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room__view,
+  .room__tag,
+  .room__title {
+    transition: none;
+  }
+}
