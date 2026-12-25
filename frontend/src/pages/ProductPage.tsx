@@ -55,6 +55,15 @@ function ProductView({ product }: { product: ProductDetail }) {
   const fromUrl = product.variants.find((v) => String(v.id) === params.get('variant'))
   const [selectedId, setSelectedId] = useState((fromUrl ?? firstAvailable).id)
   const [added, setAdded] = useState(false)
+  const [demoModel, setDemoModel] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    // Тестовий сайт: моделі, побудовані за фото, лежать поруч із кодом. У справжню збірку вони не потрапляють.
+    if (import.meta.env.VITE_DEMO === '1') void import('../demo/models').then((m) => current && setDemoModel(m.demoModel(product.slug)), () => undefined)
+    return () => {
+      current = false
+    }
+  }, [product.slug])
   const [qty, setQty] = useState(1)
   const { data: categories } = useCategories()
   const variant = product.variants.find((v) => v.id === selectedId) ?? firstAvailable
@@ -92,7 +101,7 @@ function ProductView({ product }: { product: ProductDetail }) {
         <Gallery
           images={product.images}
           spin={product.spin}
-          model={product.model}
+          model={product.model ?? demoModel}
           alt={product.name}
           activeVariant={variant.id}
           category={product.category?.slug ?? null}

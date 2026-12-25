@@ -208,11 +208,29 @@ describe('перегляд моделі для адмінки', () => {
 })
 
 describe('пробний товар на тестовому сайті', () => {
+  it('модель, побудована за фото, є на сторінці свого товару — лише на тестовому сайті', async () => {
+    const slug = 'riukzak-kite-education-karkasnyi-555-hk-2-hk26-555s-2'
+    const show = () => {
+      installFakeApi((u) => (u.pathname === `/api/products/${slug}` ? { body: { ...backpackDetail, slug, images: [photo] } } : undefined))
+      return renderApp(`/product/${slug}`)
+    }
+    const real = show()
+    await screen.findByRole('img', { name: backpackDetail.name })
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(screen.queryByRole('button', { name: '3D-модель' })).not.toBeInTheDocument()
+    real.unmount()
+
+    vi.stubEnv('VITE_DEMO', '1')
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: '3D-модель' }))
+    await waitFor(() => expect(openModel.mock.lastCall?.[1]).toContain(slug))
+    expect(screen.getByRole('link', { name: /рюкзак у 3D/ })).toHaveAttribute('href', `/product/${slug}`)
+  })
+
   it('є лише на тестовому сайті й чесно каже, що це не товар', async () => {
     vi.stubEnv('VITE_DEMO', '1')
     installFakeApi()
-    renderApp('/')
-    await userEvent.click(await screen.findByRole('link', { name: /пробний товар у 3D/ }))
+    renderApp('/demo-3d')
     expect(await screen.findByText(/не товар магазину/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Покрутити 360°' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '3D-модель' })).toBeInTheDocument()
