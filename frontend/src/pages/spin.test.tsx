@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { backpackDetail, installFakeApi } from '../test/fakeApi'
+import { backpack, backpackDetail, installFakeApi } from '../test/fakeApi'
 import { renderApp } from '../test/render'
 
 const scene = vi.hoisted(() => ({ turn: vi.fn(), zoom: vi.fn(), reset: vi.fn(), dispose: vi.fn() }))
@@ -257,7 +257,19 @@ describe('пробний товар на тестовому сайті', () => {
     delete (Element.prototype as { scrollTo?: unknown }).scrollTo
     fireEvent.load(container.querySelector('.turn__poster')!)
     await waitFor(() => expect(openModel.mock.lastCall?.[1]).toContain(slug))
-    expect(screen.getByRole('link', { name: /рюкзак у 3D/ })).toHaveAttribute('href', `/product/${slug}`)
+    expect(screen.getByRole('link', { name: 'Усі товари у 3D' })).toHaveAttribute('href', '/demo-3d')
+  })
+
+  it('на сторінці «Товари у 3D» зібрані лише товари, що мають модель', async () => {
+    vi.stubEnv('VITE_DEMO', '1')
+    const item = (id: number, slug: string, name: string) => ({ ...backpack, id, slug, name })
+    const items = [item(1, 'penal-kite-599-shine-k26-599-11', 'Пенал Shine'), item(2, 'bez-modeli', 'Без моделі'), item(3, 'pliashechka-dlia-vody-350-ml-hw-hw24-399', 'Пляшечка HW')]
+    installFakeApi((u) => (u.pathname === '/api/products' && u.searchParams.get('page_size') === '60' ? { body: { items, total: 3, page: 1, page_size: 60 } } : undefined))
+    renderApp('/demo-3d')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Товари у 3D' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Пенал Shine' })).toHaveAttribute('href', expect.stringContaining('/product/penal-kite-599-shine-k26-599-11'))
+    expect(screen.getByRole('link', { name: 'Пляшечка HW' })).toBeInTheDocument()
+    expect(screen.queryByText('Без моделі')).not.toBeInTheDocument()
   })
 
   it('є лише на тестовому сайті й чесно каже, що це не товар', async () => {

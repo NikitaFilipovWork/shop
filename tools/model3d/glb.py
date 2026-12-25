@@ -12,11 +12,12 @@ class Glb:
     def image(s, bgr, q=88):
         png = bgr.shape[2] == 4; ok, d = cv2.imencode('.png' if png else '.jpg', bgr, [] if png else [cv2.IMWRITE_JPEG_QUALITY, q])
         s.img.append({'bufferView': s.view(d.tobytes()), 'mimeType': 'image/png' if png else 'image/jpeg'}); s.tex.append({'source': len(s.img) - 1, 'sampler': 0}); return len(s.tex) - 1
-    def material(s, tex=None, color=(1, 1, 1), rough=.85, metal=0, normal=None, nscale=1, mask=False, double=False):
-        m = {'pbrMetallicRoughness': {'baseColorFactor': [*[float(c) for c in color], 1], 'roughnessFactor': rough, 'metallicFactor': metal}}
+    def material(s, tex=None, color=(1, 1, 1), rough=.85, metal=0, normal=None, nscale=1, mask=False, double=False, alpha=1, blend=False):
+        m = {'pbrMetallicRoughness': {'baseColorFactor': [*[float(c) for c in color], alpha], 'roughnessFactor': rough, 'metallicFactor': metal}}
         if tex is not None: m['pbrMetallicRoughness']['baseColorTexture'] = {'index': tex}
         if normal is not None: m['normalTexture'] = {'index': normal, 'scale': nscale}
         if mask: m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .5
+        if blend or alpha < 1: m['alphaMode'] = 'BLEND'
         if double: m['doubleSided'] = True
         s.mats.append(m); return len(s.mats) - 1
     def mesh(s, v, f, uv, mat, n=None):
