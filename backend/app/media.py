@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import MediaFile, ProductImage
+from app.models import MediaFile, ProductImage, SpinFile
 
 URL_PREFIX = "/media/"
 THUMBS = "thumbs/"
@@ -61,24 +61,34 @@ def _webp(img: Image.Image, size: int) -> bytes:
     return buf.getvalue()
 
 
-def save_image(product_id: int, content: bytes) -> str:
+def open_image(content: bytes) -> Image.Image:
+    """Перевірене й розпаковане фото; ValueError — зрозуміла менеджеру причина відмови."""
     if image_ext(content) is None:
         raise ValueError("Це не фото (підходять JPG, PNG, WebP)")
     if len(content) > MAX_IMAGE_BYTES:
         raise ValueError("Фото завелике (більше 10 МБ)")
     try:
         img = Image.open(BytesIO(content))
-        img = ImageOps.exif_transpose(img)  # фото з телефона: повертаємо, як знято
         img.load()
     except Exception as e:  # Pillow на пошкоджених файлах кидає різне (OSError, SyntaxError, AttributeError…)
         raise ValueError("Це не фото або файл пошкоджено") from e
+    return img
+
+
+def save_file(rel: str, content: bytes) -> str:
+    path = _root() / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return f"{URL_PREFIX}{rel}"
+
+
+def save_image(product_id: int, content: bytes) -> str:
+    img = ImageOps.exif_transpose(open_image(content))  # фото з телефона: повертаємо, як знято
     img = img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") and "transparency" in img.info or img.mode in ("RGBA", "LA") else "RGB")
 
     rel = f"products/{product_id}/{uuid.uuid4().hex}.webp"
     for prefix, size in (("", MAIN_SIZE), (THUMBS, THUMB_SIZE)):
-        path = _root() / prefix / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(_webp(img, size))
+        save_file(prefix + rel, _webp(img, size))
     return f"{URL_PREFIX}{rel}"
 
 
@@ -111,7 +121,8 @@ def _keys(url: str) -> list[str]:
 # Копія фото в базі пишеться й зникає в тій самій транзакції, що й запис про фото товару.
 @event.listens_for(ProductImage, "after_insert")
 @event.listens_for(ProductImage, "after_update")
-def _store(_mapper, connection, image: ProductImage) -> None:
+@event.listens_for(SpinFile, "after_insert")
+def _store(_mapper, connection, image: ProductImage | SpinFile) -> None:
     if not settings.media_in_db:
         return
     for key in _keys(image.url):
@@ -122,7 +133,8 @@ def _store(_mapper, connection, image: ProductImage) -> None:
 
 
 @event.listens_for(ProductImage, "after_delete")
-def _forget(_mapper, connection, image: ProductImage) -> None:
+@event.listens_for(SpinFile, "after_delete")
+def _forget(_mapper, connection, image: ProductImage | SpinFile) -> None:
     if settings.media_in_db and (keys := _keys(image.url)):
         connection.execute(delete(MediaFile).where(MediaFile.path.in_(keys)))
 
@@ -147,7 +159,8 @@ async def serve(name: str, session: Annotated[AsyncSession, Depends(get_session)
     path = _path(URL_PREFIX + name)
     if path is None or not (path.is_file() or settings.media_in_db and await _restore(session, path)):
         raise HTTPException(404)
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    kind = "model/gltf-binary" if path.suffix == ".glb" else None  # решту типів Python знає сам
+    return FileResponse(path, media_type=kind, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 async def optimize_existing(session) -> int:

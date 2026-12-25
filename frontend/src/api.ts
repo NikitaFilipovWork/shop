@@ -64,6 +64,10 @@ export type ProductDetail = {
   notify_available?: boolean
   specs: { name: string; value: string }[]
   video_url: string | null
+  /** Кадри 360° по колу; порожньо — не знімали. */
+  spin?: string[]
+  /** 3D-модель GLB. */
+  model?: string | null
 }
 
 export class ApiError extends Error {

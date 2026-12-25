@@ -123,6 +123,8 @@ class ProductDetail(BaseModel):
     images: list[ImageOut]
     specs: list[SpecOut]
     video_url: str | None
+    spin: list[str] = []  # кадри 360° по колу; порожньо — не знімали
+    model: str | None = None  # 3D-модель GLB
     notify_available: bool = False  # чи можемо надіслати лист «знову в наявності»
 
 

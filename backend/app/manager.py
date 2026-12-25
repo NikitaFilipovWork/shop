@@ -16,7 +16,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from app import dashboard, media, publish
+from app import dashboard, media, publish, spin
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Category, Order, OrderStatus, Product, ProductImage, Variant
@@ -441,13 +441,17 @@ class ProductPageView(ShopView):
         async with self.session_maker() as session:
             query = (
                 select(Product).where(Product.id == product_id)
-                .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+                .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category), selectinload(Product.spin_files))
             )
             product = await session.scalar(query)
             if product is None:
                 return _go(request, "products")
             if request.method == "POST":
                 form = await request.form()
+                if form.get("action") in spin.ACTIONS:
+                    done, errors = await spin.change(form, session, product)
+                    _notice(request, done, errors)
+                    return _go(request, "product_page", product_id=product_id)
                 if form.get("action") != "save":
                     errors = await change_photos(form, session, product)
                     _notice(request, "" if errors else "Фото збережено", errors)
@@ -471,6 +475,9 @@ class ProductPageView(ShopView):
         ctx = {
             "p": product, "categories": categories, "val": val, "checked": checked, "plain": _plain, "errors": errors,
             "specs": "\n".join(f"{s['name']}: {s['value']}" for s in product.specs or []),
+            "frames": [f.url for f in product.spin_files if f.kind == "frame"],
+            "model": next((f.url for f in product.spin_files if f.kind == "model"), None),
+            "model_mb": spin.max_model_bytes() // spin.MB,
             "variant_names": {v.id: str(v) for v in product.variants},
             "site_url": f"{settings.site_url.rstrip('/')}/product/{product.slug}",
         }

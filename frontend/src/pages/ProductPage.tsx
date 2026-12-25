@@ -91,6 +91,8 @@ function ProductView({ product }: { product: ProductDetail }) {
       <div className="product">
         <Gallery
           images={product.images}
+          spin={product.spin}
+          model={product.model}
           alt={product.name}
           activeVariant={variant.id}
           category={product.category?.slug ?? null}

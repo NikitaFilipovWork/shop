@@ -154,7 +154,9 @@ export function Layout() {
         Перейти до вмісту
       </a>
       {import.meta.env.VITE_DEMO === '1' && (
-        <p className="demo-note">Тестова версія сайту: замовлення не виконуються</p>
+        <p className="demo-note">
+          Тестова версія сайту: замовлення не виконуються. <Link to="/demo-3d">Покрутити пробний товар у 3D</Link>
+        </p>
       )}
       <header className="header">
         <div className="container header__row">

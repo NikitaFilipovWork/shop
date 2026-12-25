@@ -53,7 +53,7 @@
   <div class="card-footer m-bar" style="top:auto;bottom:0"><button class="btn btn-primary btn-lg">Зберегти</button></div>
 </form></div>
 
-<div class="col-lg-5"><div class="card"><div class="card-body">
+<div class="col-lg-5 flex-column"><div class="card" style="flex:none"><div class="card-body">
   <h3 class="card-title">Фото</h3>
   <form method="post" enctype="multipart/form-data" class="mb-3">
     <input type="hidden" name="action" value="upload">
@@ -73,9 +73,84 @@
     </div></div>
     {% else %}<p class="text-secondary">Фото ще немає.</p>{% endfor %}
   </div>
+</div></div>
+
+<div class="card mt-3" style="flex:none"><div class="card-body" id="spin">
+  <h3 class="card-title">Покрутити товар</h3>
+  <p class="text-secondary">Кадри 360°: 24–36 фото по колу, однаковим кроком, перше — вигляд спереду. Порядок — за номером у назві файла.</p>
+  {% if frames %}
+  <div class="border rounded p-1 mb-2">
+    <img id="spin-photo" src="{{ frames[0] }}" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff" alt="Кадр">
+    <input class="form-range" type="range" min="0" max="{{ frames|length - 1 }}" value="0" aria-label="Покрутити" id="spin-range" data-frames='{{ frames|tojson }}'>
+    <div class="small text-secondary px-1">Кадрів: {{ frames|length }}. Потягніть повзунок праворуч: товар має повертатися праворуч.</div>
+    <form method="post" class="d-flex flex-wrap gap-1 p-1">
+      <button class="btn btn-sm" name="action" value="spin_reverse">Крутити в інший бік</button>
+      <button class="btn btn-sm btn-outline-danger" name="action" value="spin_delete" onclick="return confirm('Видалити всі кадри?')">Видалити кадри</button></form>
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="mb-4">
+    <input type="hidden" name="action" value="spin_upload">
+    <label class="btn {% if not frames %}btn-primary{% endif %}">{% if frames %}Замінити кадри{% else %}+ Додати кадри 360°{% endif %}<input class="visually-hidden" type="file" name="frames" accept="image/jpeg,image/png,image/webp" multiple id="spin-files"></label>
+    <div class="form-hint" id="spin-status" role="status">Виберіть усі кадри одразу.</div>
+  </form>
+
+  <h4>3D-модель</h4>
+  {% if model %}
+  <iframe src="/3d-preview?model={{ model|urlencode }}" title="Перегляд 3D-моделі" class="border rounded w-100 mb-2" style="aspect-ratio:1"></iframe>
+  <form method="post"><button class="btn btn-sm btn-outline-danger mb-2" name="action" value="model_delete" onclick="return confirm('Видалити 3D-модель?')">Видалити модель</button></form>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="model_upload">
+    <label class="btn">{% if model %}Замінити модель{% else %}+ Додати файл GLB{% endif %}<input class="visually-hidden" type="file" name="model" accept=".glb,model/gltf-binary" id="model-file" data-mb="{{ model_mb }}"></label>
+    <div class="form-hint" id="model-status" role="status">Один файл .glb до {{ model_mb }} МБ.</div>
+  </form>
 </div></div></div>
 {% endblock %}
 {% block tail %}
+<script>
+  {# Кадри 360°: повзунок для перегляду. #}
+  const range = document.getElementById("spin-range");
+  if (range) {
+    const frames = JSON.parse(range.dataset.frames);
+    range.addEventListener("input", () => { document.getElementById("spin-photo").src = frames[range.value]; });
+  }
+  {# 36 фото з телефона — це понад 100 МБ: зменшуємо ще в браузері, тоді вони йдуть одним легким запитом. #}
+  const picker = document.getElementById("spin-files");
+  const say = (text) => { document.getElementById("spin-status").textContent = text; };
+  async function shrink(file) {
+    const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+    return new File([blob], file.name, { type: "image/jpeg" });
+  }
+  picker.addEventListener("change", async () => {
+    const files = [...picker.files];
+    if (!files.length) return;
+    const ready = new DataTransfer();
+    for (const [n, file] of files.entries()) {
+      say(`Готуємо кадр ${n + 1} з ${files.length}…`);
+      try { ready.items.add(await shrink(file)); }
+      catch { picker.value = ""; return say(`«${file.name}» — це не фото або файл пошкоджено. Нічого не завантажено.`); }
+    }
+    picker.files = ready.files;
+    say("Завантажуємо… Не закривайте сторінку.");
+    picker.form.submit();
+  });
+  const model = document.getElementById("model-file");
+  model.addEventListener("change", () => {
+    if (!model.files.length) return;
+    const status = document.getElementById("model-status");
+    if (model.files[0].size > model.dataset.mb * 1024 * 1024) { model.value = ""; status.textContent = `Файл більший за ${model.dataset.mb} МБ — зменшіть модель.`; return; }
+    status.textContent = "Завантажуємо… Не закривайте сторінку.";
+    model.form.submit();
+  });
+</script>
 <script>
   {# Фото зберігаються окремою кнопкою: попередити, якщо в полях є незбережене. #}
   const form = document.getElementById("product");

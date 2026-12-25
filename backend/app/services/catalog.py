@@ -326,7 +326,10 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
     p = await session.scalar(
         _published()
         .where(Product.slug == slug)
-        .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+        .options(
+            selectinload(Product.variants), selectinload(Product.images),
+            selectinload(Product.category), selectinload(Product.spin_files),
+        )
     )
     if p is None or not p.variants:
         return None
@@ -355,6 +358,8 @@ async def get_product(session: AsyncSession, slug: str) -> ProductDetail | None:
         images=[ImageOut(url=i.url, thumb=media.thumb_url(i.url), variant_id=i.variant_id) for i in p.images],
         specs=[SpecOut(**s) for s in p.specs],
         video_url=p.video_url,
+        spin=[f.url for f in p.spin_files if f.kind == "frame"],
+        model=next((f.url for f in p.spin_files if f.kind == "model"), None),
     )
 
 

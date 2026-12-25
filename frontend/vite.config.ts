@@ -2,7 +2,9 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Без цього Vite не бачить, що змінну не задано, і тягне в збірку сторінки лише для тестового сайту.
+  define: command === 'build' ? { 'import.meta.env.VITE_DEMO': JSON.stringify(process.env.VITE_DEMO ?? '') } : {},
   plugins: [react()],
   server: {
     // В разработке запросы /api/* уходят на FastAPI, поэтому CORS не мешает.
@@ -18,4 +20,4 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: { include: [/index\.css/] }, // інакше тести бачать стилі порожніми
   },
-})
+}))

@@ -88,6 +88,9 @@ class Product(TimestampMixin, Base):
     images: Mapped[list["ProductImage"]] = relationship(
         back_populates="product", cascade="all, delete-orphan", order_by="ProductImage.sort_order"
     )
+    spin_files: Mapped[list["SpinFile"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan", order_by="SpinFile.sort_order"
+    )
 
     @validates("name")
     def _fill_name_search(self, _key: str, value: str) -> str:
@@ -140,3 +143,17 @@ class ProductImage(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     product: Mapped[Product] = relationship(back_populates="images")
+
+
+class SpinFile(Base):
+    """Товар, який можна крутити: кадр 360° (kind=frame, за порядком) або 3D-модель (kind=model). Див. app/spin.py."""
+
+    __tablename__ = "spin_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    url: Mapped[str] = mapped_column(String(500))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    product: Mapped[Product] = relationship(back_populates="spin_files")
