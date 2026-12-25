@@ -253,7 +253,7 @@ describe('пробний товар на тестовому сайті', () => {
     Element.prototype.scrollTo = scrolled as never
     const { container } = show()
     expect(await screen.findByRole('button', { name: '3D-модель' })).toHaveAttribute('aria-current', 'true')
-    expect(scrolled).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0 }))
+    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(expect.objectContaining({ left: 0 })))
     delete (Element.prototype as { scrollTo?: unknown }).scrollTo
     fireEvent.load(container.querySelector('.turn__poster')!)
     await waitFor(() => expect(openModel.mock.lastCall?.[1]).toContain(slug))
