@@ -248,6 +248,7 @@ describe('пробний товар на тестовому сайті', () => {
     real.unmount()
 
     vi.stubEnv('VITE_DEMO', '1')
+    await import('../demo/models') // щоб перше завантаження файла не з'їло час очікування на повільному сервері
     // Модель приїздить пізніше за фото: стрічка на телефоні має повернутися до неї, а не лишитися на фото.
     const scrolled = vi.fn()
     Element.prototype.scrollTo = scrolled as never
