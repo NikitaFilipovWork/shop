@@ -7,29 +7,33 @@ import { CartIcon, CheckIcon, ProductGlyph } from './icons'
 import { Price } from './Price'
 import { StockLabel } from './StockLabel'
 
-/** Кнопка в картці: один варіант — купити одразу (як у Rozetka), кілька кольорів — обрати на сторінці товару. */
-function CardBuy({ p, url }: { p: ProductListItem; url: string }) {
+/** Кнопка в картці: один варіант — купити одразу (як у Rozetka), кілька кольорів — обрати на сторінці товару.
+ *  wide — з підписом, на всю ширину. */
+export function CardBuy({ p, url, wide }: { p: ProductListItem; url: string; wide?: boolean }) {
   const { items, dispatch } = useCart()
   if (!p.in_stock) return null
+  const look = `btn-buy ${wide ? 'btn-buy--wide' : 'btn-buy--icon'}`
   if (p.variant_id === null || p.variant_id === undefined) {
     return (
-      <Link to={url} className="btn-buy btn-buy--icon" aria-label={`Обрати: ${p.name}`}>
+      <Link to={url} className={look} aria-label={`Обрати: ${p.name}`}>
         <CartIcon size={20} />
+        {wide && 'Обрати'}
       </Link>
     )
   }
   const variantId = p.variant_id
   if (items.some((i) => i.variantId === variantId)) {
     return (
-      <Link to="/cart" className="btn-buy btn-buy--icon btn-buy--done" aria-label={`В кошику: ${p.name}`}>
+      <Link to="/cart" className={`${look} btn-buy--done`} aria-label={`В кошику: ${p.name}`}>
         <CheckIcon size={20} />
+        {wide && 'У кошику'}
       </Link>
     )
   }
   return (
     <button
       type="button"
-      className="btn-buy btn-buy--icon"
+      className={look}
       aria-label={`Купити: ${p.name}`}
       onClick={() =>
         dispatch({
@@ -48,6 +52,7 @@ function CardBuy({ p, url }: { p: ProductListItem; url: string }) {
       }
     >
       <CartIcon size={20} />
+      {wide && 'Купити'}
     </button>
   )
 }

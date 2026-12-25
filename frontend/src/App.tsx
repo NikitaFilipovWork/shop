@@ -15,6 +15,7 @@ import { NotFoundPage } from './pages/SimplePages'
 
 // Умова всередині — щоб пробний товар не потрапляв у збірку справжнього сайту.
 const DemoSpinPage = lazy(() => (import.meta.env.VITE_DEMO === '1' ? import('./demo/DemoSpinPage') : Promise.reject(new Error('demo'))))
+const RoomPage = lazy(() => (import.meta.env.VITE_DEMO === '1' ? import('./demo/room/RoomPage') : Promise.reject(new Error('demo'))))
 
 export function AppRoutes() {
   return (
@@ -35,6 +36,16 @@ export function AppRoutes() {
         <Route path="contacts" element={<ContactsPage />} />
         <Route path="offer" element={<OfferPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
+        {import.meta.env.VITE_DEMO === '1' && (
+          <Route
+            path="kimnata"
+            element={
+              <Suspense fallback={<p className="muted">Завантаження…</p>}>
+                <RoomPage />
+              </Suspense>
+            }
+          />
+        )}
         {import.meta.env.VITE_DEMO === '1' && (
           <Route
             path="demo-3d"

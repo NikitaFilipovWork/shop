@@ -1,0 +1,283 @@
+/* Кімната школяра. Імена товарів і ціни — паперові ярлички на стіні кольору зошита. */
+.main:has(> .room:not(.room--list)) {
+  max-width: none;
+  padding: 0;
+}
+.room--list {
+  display: grid;
+  gap: 20px;
+}
+.room__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.room:not(.room--list) .room__head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  height: 0;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.room:not(.room--list) .room__head > * {
+  margin: 16px clamp(16px, 3vw, 40px);
+  pointer-events: auto;
+}
+.room h1 {
+  font-size: clamp(22px, 2.6vw, 38px);
+  letter-spacing: -0.02em;
+}
+.room__switch,
+.room__stops button,
+.room__steps button {
+  font: inherit;
+  color: var(--deep);
+  background: #fff;
+  border: 0;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+.room__switch {
+  flex: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.room__track {
+  position: relative;
+  min-height: 100svh;
+}
+.room__stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: #dfe5f6;
+}
+.room__view,
+.room__view canvas,
+.room__poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.room__poster {
+  object-fit: cover;
+  filter: blur(6px);
+  transform: scale(1.03);
+}
+.room__view {
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+.is-ready .room__view {
+  opacity: 1;
+}
+.room__loading {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: #fff;
+}
+.room__loading progress {
+  width: 200px;
+  accent-color: var(--deep);
+}
+
+/* Ярлички: нитка від речі до папірця з ціною. */
+.room__tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.room__tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--deep);
+  opacity: 0;
+  transition: opacity 0.25s;
+  cursor: pointer;
+}
+.room__tag.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.room__tag::before {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  bottom: -2px;
+  height: 14px;
+  width: 1.5px;
+  background: var(--deep);
+}
+.room__tag span {
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #fff;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 var(--deep);
+}
+/* Папірець невеликий, а влучати пальцем має бути легко. */
+.room__tag span::after {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+}
+.room__tag:hover span {
+  background: var(--deep);
+  color: #fff;
+}
+.room__tag:focus-visible {
+  outline: 0;
+}
+.room__tag:focus-visible span {
+  outline: 3px solid var(--deep);
+  outline-offset: 2px;
+}
+
+.room__hint {
+  position: absolute;
+  top: calc(16px + 1.2 * clamp(22px, 2.6vw, 38px) + 8px);
+  left: clamp(16px, 3vw, 40px);
+  max-width: 24ch;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.room__hint.is-on {
+  opacity: 1;
+}
+.room__stops {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  max-width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 14px;
+  background: #fff;
+}
+.room__stops button {
+  flex: none;
+  background: none;
+}
+.room__stops button:hover {
+  background: #eef1fb;
+}
+.room__stops button[aria-current='true'] {
+  background: var(--deep);
+  color: #fff;
+}
+.is-held .room__stops {
+  visibility: hidden;
+}
+
+.room__card {
+  position: absolute;
+  z-index: 4;
+  right: clamp(16px, 6vw, 96px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(360px, 40vw);
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+  background: #fff;
+  border-radius: 18px;
+}
+.room__card h2 {
+  font-size: 24px;
+  padding-right: 36px;
+  text-wrap: balance;
+}
+.room__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--deep);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.room__close:hover,
+.room__steps button:hover {
+  background: #eef1fb;
+}
+.room__more {
+  justify-self: start;
+  padding: 6px 0;
+}
+.room__steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 -10px -10px;
+}
+.room__steps button {
+  padding: 0 8px;
+  font-size: 14px;
+}
+@media (max-width: 759px) {
+  .room__stops {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    border-radius: 0;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  }
+  .room__card {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    transform: none;
+    gap: 10px;
+    padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .room__card h2 {
+    font-size: 19px;
+  }
+  .room__steps {
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room__view,
+  .room__tag,
+  .room__hint {
+    transition: none;
+  }
+}

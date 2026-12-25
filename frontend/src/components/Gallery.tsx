@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { slowNetwork } from '../lib/network'
 import { ChevronIcon, ProductGlyph } from './icons'
 import { ModelViewer } from './ModelViewer'
 import { Spin, useFrames } from './Spin'
 
 type Image = { url: string; thumb?: string | null; variant_id: number | null }
-type Connection = { saveData?: boolean; effectiveType?: string }
 
 const NONE: string[] = []
 const TILT = 10 // градусів від краю до краю: фото лише ледь нахиляється
 const GRID = 6 // стільки менших фото на комп'ютері видно одразу під великим
-
-/** Модель і кадри важчі за фото: на повільному чи дорогому інтернеті самі не відкриваються. */
-const slowNetwork = () => {
-  const c = (navigator as { connection?: Connection }).connection
-  return c?.saveData === true || /2g|3g/.test(c?.effectiveType ?? '')
-}
 
 const tilt = (e: PointerEvent<HTMLDivElement>, on: boolean) => {
   if (on && e.pointerType !== 'mouse') return
