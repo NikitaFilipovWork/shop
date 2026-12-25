@@ -24,6 +24,19 @@ export type ProductListItem = {
 }
 
 export type ProductPage = { items: ProductListItem[]; total: number; page: number; page_size: number }
+/** Варіант, який кладемо в кошик одним натиском: найдешевший з наявних. */
+export type Offer = {
+  variant_id: number
+  label: string
+  price: number
+  old_price: number | null
+  stock: number
+  /** Мініатюра 480 px і велике фото. */
+  image: string
+  photo: string
+}
+export type ShowcaseItem = ProductListItem & { offer: Offer }
+export type Showcase = { categories: { name: string; slug: string; count: number; items: ShowcaseItem[] }[] }
 export type Facets = { brands: string[]; colors: Color[]; min_price: number | null; max_price: number | null }
 
 export type Variant = {

@@ -8,7 +8,7 @@ const IN_ROW = 8
 
 /** Рядок категорій: кнопка «Усі категорії» з повним меню й кілька великих розділів — завжди в один рядок. */
 export function CategoryNav() {
-  const { data } = useCategories()
+  const { data, loading } = useCategories()
   const all = data ?? []
   const top = topCategories(all)
   const { key } = useLocation()
@@ -36,7 +36,8 @@ export function CategoryNav() {
     }
   }, [open])
 
-  if (top.length === 0) return null
+  // Місце під рядок є від початку, щоб сторінка не стрибала, коли категорії завантажаться.
+  if (top.length === 0) return loading ? <div className="header__nav header__nav--loading" /> : null
   const close = () => setOpenAt(null)
   return (
     <nav aria-label="Категорії" className="header__nav" ref={root}>

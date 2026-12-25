@@ -1,17 +1,17 @@
-/* Дизайн: варіант B, палітра «Ніч + помаранч».
-   Правило 60-30-10: світле тло (60%), темно-синій (30%), помаранчевий лише на кнопках покупки (10%).
+/* Дизайн «Кольоровий папір»: біле тло, текст кольору синьої ручки, фото товарів на кольорових аркушах.
+   Помаранчевий — лише на кнопках покупки.
    Контрасти перевірені за WCAG 2.2: текст ≥ 4.5:1, рамки полів ≥ 3:1. */
 
 :root {
-  --deep: #16182b; /* шапка, основний текст, другорядні кнопки */
-  --deep-muted: #c9cbd8; /* текст на темному тлі */
-  --deep-chip: #2a2d45; /* плашки на темному тлі */
+  --deep: #1c2270; /* шапка, основний текст, другорядні кнопки */
+  --deep-muted: #cdd0ea; /* текст на темному тлі */
+  --deep-chip: #313889; /* плашки на темному тлі */
   --accent: #ff7a3d; /* ЛИШЕ кнопки покупки; текст на ньому темний (6.75:1) */
-  --ground: #f7f7f5; /* тло сторінки */
+  --ground: #ffffff; /* тло сторінки */
   --surface: #ffffff;
-  --line: #e6e5e0; /* межі карток (декоративні) */
-  --field: #8a8b96; /* рамки полів вводу (3.38:1) */
-  --muted: #5a5c6e; /* другорядний текст */
+  --line: #dfe1ef; /* межі карток (декоративні) */
+  --field: #7d82ad; /* рамки полів вводу (3.7:1) */
+  --muted: #555a85; /* другорядний текст */
   --sale: #c4232f; /* ціна зі знижкою */
   --ok: #1e7b46; /* в наявності */
   --low: #a3400f; /* залишилось мало */
@@ -19,8 +19,8 @@
 
   --radius: 16px;
   --radius-lg: 22px;
-  --font: 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --font-head: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
+  --font: 'Geologica Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-head: var(--font);
 
   font: 15px/1.5 var(--font);
   color: var(--deep);
@@ -71,8 +71,7 @@ a:hover {
   outline: 2px solid var(--deep);
   outline-offset: 2px;
 }
-.header :focus-visible,
-.hero :focus-visible {
+.header :focus-visible {
   outline-color: #fff;
 }
 
@@ -100,7 +99,7 @@ a:hover {
   margin: 0;
   padding: 8px 16px;
   background: #ffe8a3;
-  color: #16182b;
+  color: var(--deep);
   font-size: 14px;
   font-weight: 600;
   text-align: center;
@@ -217,7 +216,7 @@ a:hover {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 12px 32px rgb(22 24 43 / 0.18);
+  box-shadow: 0 12px 32px rgb(28 34 112 / 0.18);
   color: var(--deep);
 }
 .search__suggest li {
@@ -311,7 +310,7 @@ a:hover {
 }
 .header__cart:hover {
   color: #fff;
-  background: #363a58;
+  background: #3d459c;
 }
 @media (min-width: 900px) {
   .search {
@@ -330,6 +329,9 @@ a:hover {
 }
 .header__nav {
   position: relative;
+}
+.header__nav--loading {
+  height: 48px;
 }
 .header__nav-row {
   display: flex;
@@ -352,7 +354,7 @@ a:hover {
 }
 .header__menu:hover,
 .header__menu[aria-expanded='true'] {
-  background: #363a58;
+  background: #3d459c;
 }
 /* Розділи завжди в один рядок: що не вмістилося — гортається, а повний список — у «Усі категорії». */
 .header__nav-links {
@@ -370,7 +372,7 @@ a:hover {
 }
 .header__nav-links a.active {
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  border-bottom-color: currentColor;
 }
 .header__nav-links a:hover {
   color: var(--deep-muted);
@@ -386,7 +388,7 @@ a:hover {
   overflow-y: auto;
   background: var(--surface);
   color: var(--deep);
-  box-shadow: 0 16px 32px rgb(22 24 43 / 0.18);
+  box-shadow: 0 16px 32px rgb(28 34 112 / 0.18);
 }
 .header .mega :focus-visible {
   outline-color: var(--deep);
@@ -422,7 +424,7 @@ a:hover {
 }
 .header__fav:hover {
   color: #fff;
-  background: #363a58;
+  background: #3d459c;
 }
 .header__fav-count {
   position: absolute;
@@ -681,54 +683,6 @@ a:hover {
 }
 
 /* ---------- Головна ---------- */
-.hero {
-  background: var(--deep);
-  color: #fff;
-  border-radius: var(--radius-lg);
-  padding: 28px 24px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.hero__text {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
-}
-.hero h1 {
-  font-size: 28px;
-  line-height: 1.15;
-}
-.hero p {
-  color: var(--deep-muted);
-  font-size: 16px;
-}
-@media (min-width: 768px) {
-  .hero {
-    padding: 32px 36px;
-  }
-  .hero h1 {
-    font-size: 36px;
-  }
-}
-.cat-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.cat-list a {
-  display: block;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-.cat-list li:last-child a {
-  border-bottom: 0;
-}
 .benefits {
   list-style: none;
   margin: 0;
@@ -825,31 +779,34 @@ a:hover {
 .badge--sale {
   background: var(--sale);
 }
-/* Підкладки під силуети товарів (поки немає фото) */
+/* Кольоровий папір: колір розділу — поки фото вантажиться або коли товар чорний чи сірий (lib/paper.ts). */
 .tint-riukzaky {
-  background: #e9ecfb;
-  color: #2f3e9e;
+  --paper: #c9d3fb;
 }
 .tint-sumky {
-  background: #fbe7ec;
-  color: #9e2245;
+  --paper: #fbc6d3;
 }
 .tint-penaly {
-  background: #fff3d6;
-  color: #7a5400;
+  --paper: #f3dc8f;
 }
 .tint-pliashky {
-  background: #e3f4ee;
-  color: #0b5a4a;
+  --paper: #a9e3d3;
 }
 .tint-termosy {
-  background: #ffeadf;
-  color: #a3400f;
+  --paper: #fbc9ad;
 }
-.tint-kantseliariia,
+.tint-kantseliariia {
+  --paper: #dccbf5;
+}
+.tint-lanchboksy {
+  --paper: #c4e3a5;
+}
 .tint-other {
-  background: #eeeef2;
-  color: #3a3c52;
+  --paper: #c5dcec;
+}
+[class*='tint-'] {
+  background: var(--paper);
+  color: var(--deep);
 }
 
 .price {
@@ -1048,7 +1005,7 @@ a:hover {
   font-size: 13px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(22 24 43 / 0.7);
+  background: rgb(28 34 112 / 0.7);
   color: #fff;
 }
 .gallery__thumbs {
@@ -1620,7 +1577,7 @@ a:hover {
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -6px 20px rgb(22 24 43 / 0.12);
+    box-shadow: 0 -6px 20px rgb(28 34 112 / 0.12);
   }
   .sticky-buy__info {
     flex: 1;
@@ -1705,5 +1662,416 @@ a:hover {
   }
   .chip {
     flex: none;
+  }
+}
+
+/* ---------- Кольоровий папір ---------- */
+/* Рукописні форми літер — як у прописах. Лише для великих заголовків. */
+.script {
+  font-weight: 500;
+  font-variation-settings: 'CRSV' 1;
+  letter-spacing: -0.03em;
+}
+.paper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate; /* фото змішується лише зі своїм аркушем */
+  /* Вирізано ножицями: краї ледь не паралельні. */
+  clip-path: polygon(0 0.8%, 99.4% 0, 100% 99.2%, 0.7% 100%);
+  transition: background-color 0.4s;
+}
+.paper img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  user-select: none;
+}
+.btn--ink {
+  background: var(--deep);
+  color: #fff;
+}
+.btn--ink:hover {
+  background: #3d459c;
+  color: #fff;
+}
+
+/* ---------- Головна ---------- */
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  min-height: 100vh; /* підвал не визирає й не стрибає, поки товари вантажаться */
+}
+.home h2 {
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.02em;
+}
+.plain-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 32px 0;
+}
+.plain-hero h1 {
+  max-width: 16em;
+  font-size: clamp(36px, 6vw, 76px);
+  line-height: 1.05;
+}
+.kit {
+  display: grid;
+  gap: 8px;
+}
+.kit__title {
+  font-size: clamp(42px, 11.4vw, 84px);
+  line-height: 1;
+  text-wrap: balance;
+}
+.scene {
+  --rx: 0deg;
+  --ry: 0deg;
+  position: relative;
+  height: 352px;
+  perspective: 1100px;
+  touch-action: pan-y; /* пальцем убік — поворот, вгору-вниз — звичайна прокрутка */
+  cursor: grab;
+}
+.scene.is-turning {
+  cursor: grabbing;
+}
+.scene__stage {
+  position: absolute;
+  inset: 0;
+  max-width: 420px;
+  margin: 0 auto;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+}
+.sheet {
+  --z: 0px;
+  --r: 0deg;
+  position: absolute;
+  display: block;
+  transform: translateZ(var(--z)) rotate(var(--r));
+  filter: drop-shadow(0 6px 7px rgb(28 34 112 / 0.16));
+  animation: sheet-lands 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.05) backwards;
+}
+.sheet .paper {
+  width: 100%;
+  height: 100%;
+}
+.sheet .paper img {
+  padding: 4%;
+}
+.sheet--backpack {
+  --r: -2.5deg;
+  left: 25%;
+  top: 5%;
+  width: 46%;
+  height: 74%;
+}
+.sheet--bottle {
+  --z: -90px;
+  --r: 5deg;
+  left: 1%;
+  top: 4%;
+  width: 25%;
+  height: 56%;
+  animation-delay: 0.08s;
+}
+.sheet--lunch {
+  --z: -50px;
+  --r: 4deg;
+  right: 0;
+  top: 8%;
+  width: 31%;
+  height: 38%;
+  animation-delay: 0.16s;
+}
+.sheet--stationery {
+  --z: 70px;
+  --r: -5deg;
+  right: 3%;
+  bottom: 3%;
+  width: 28%;
+  height: 40%;
+  animation-delay: 0.24s;
+}
+.sheet--pencil {
+  --z: 110px;
+  --r: 3deg;
+  left: 5%;
+  bottom: 2%;
+  width: 39%;
+  height: 34%;
+  animation-delay: 0.32s;
+}
+@keyframes sheet-lands {
+  from {
+    opacity: 0;
+    transform: translate3d(6%, -30%, calc(var(--z) + 320px)) rotate(calc(var(--r) + 14deg));
+  }
+}
+.sheet--leaving {
+  pointer-events: none;
+  animation: sheet-leaves 0.45s cubic-bezier(0.5, 0, 0.9, 0.5) forwards;
+}
+@keyframes sheet-leaves {
+  to {
+    opacity: 0;
+    transform: translate3d(70%, -60%, calc(var(--z) + 240px)) rotate(calc(var(--r) + 28deg));
+  }
+}
+.kit__panel {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kit__hint {
+  font-size: 14px;
+  color: var(--muted);
+}
+.kit__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kit__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.kit__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit__price {
+  font-weight: 600;
+}
+.kit__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 20px;
+}
+.kit__actions button,
+.kit__add {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 14px var(--font);
+  text-decoration: underline;
+  text-decoration-color: var(--field);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.kit__actions button:hover,
+.kit__add:hover {
+  color: var(--deep);
+  text-decoration-color: currentColor;
+}
+.kit__row--empty {
+  min-height: 66px;
+  align-items: center;
+}
+.kit__add {
+  justify-self: start;
+  min-height: 44px;
+  font-size: 15px;
+}
+.kit__buy {
+  justify-content: space-between;
+  min-height: 60px;
+  font-size: 17px;
+}
+.kit__buy:disabled {
+  justify-content: center;
+}
+.kit__buy strong {
+  font-size: 21px;
+  white-space: nowrap;
+}
+.kit__buy--done {
+  border: 2px solid var(--ok);
+  color: var(--ok);
+}
+.kit__buy--done span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (min-width: 600px) {
+  .scene {
+    height: 500px;
+  }
+  .scene__stage {
+    max-width: 640px;
+  }
+}
+@media (min-width: 900px) {
+  .kit__panel {
+    margin-top: 0;
+  }
+  .kit {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 12px 48px;
+    align-items: center;
+  }
+  .kit__title {
+    grid-column: 1 / -1;
+    font-size: min(7.2vw, 97px); /* рівно в один рядок */
+    white-space: nowrap;
+  }
+  .scene {
+    height: 560px;
+    perspective: 1500px;
+  }
+  .scene__stage {
+    max-width: 760px;
+  }
+}
+/* Поки товари вантажаться, місце під список уже є: сторінка не стрибає. */
+.kit[aria-busy] .kit__panel {
+  min-height: 482px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 220px;
+  grid-auto-flow: dense;
+  gap: 10px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.tile .paper {
+  position: absolute;
+  inset: 0;
+}
+.tile .paper img {
+  padding: 84px 12px 12px;
+  transition: transform 0.35s;
+}
+.tile:hover .paper img {
+  transform: scale(1.05) rotate(-1.5deg);
+}
+.tile:hover {
+  color: var(--deep);
+}
+.tile__name {
+  position: relative;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.tile__count {
+  position: relative;
+  font-size: 14px;
+}
+.tile--big,
+.tile--phone-wide {
+  grid-column: span 2;
+}
+.tile--big {
+  grid-row: span 2;
+}
+.tile--big .paper img {
+  padding-top: 96px;
+}
+.tile--big .tile__name {
+  font-size: clamp(34px, 4.4vw, 56px);
+  font-weight: 500;
+  font-variation-settings: 'CRSV' 1;
+  letter-spacing: -0.03em;
+}
+@media (min-width: 900px) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 290px;
+    gap: 14px;
+  }
+  .tile {
+    padding: 22px;
+  }
+  .tile--phone-wide {
+    grid-column: auto;
+  }
+  .tile--wide {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 700px) {
+  .home .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); /* 8 товарів — два повні ряди */
+  }
+}
+
+/* Аркуш у клітинку з полем: блок про магазин. */
+.notebook {
+  display: grid;
+  gap: 24px;
+  padding: 36px 20px 40px 52px;
+  background:
+    linear-gradient(90deg, transparent 35px, #e58a9a 35px, #e58a9a 36px, transparent 36px),
+    repeating-linear-gradient(0deg, transparent 0 23px, #dbe4f8 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, #dbe4f8 23px 24px),
+    #fbfcff;
+}
+.home .notebook h2 {
+  font-size: clamp(34px, 5vw, 60px);
+}
+.notebook__address {
+  max-width: 22em;
+  font-size: clamp(19px, 2.2vw, 26px);
+  line-height: 1.35;
+}
+.notebook__contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin-top: 14px;
+  font-size: 18px;
+}
+.notebook__contacts a {
+  font-weight: 600;
+}
+.notebook__facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+}
+@media (min-width: 900px) {
+  .notebook {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    padding: 52px 48px 56px 96px;
+    background-position: 48px 0, 0 0, 0 0, 0 0;
+  }
+  .notebook h2 {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet--leaving,
+  .paper,
+  .tile .paper img {
+    animation: none;
+    transition: none;
+  }
+  .sheet--leaving {
+    display: none;
   }
 }

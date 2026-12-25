@@ -66,7 +66,7 @@ def fill(session, make_category, make_product):
 
 
 PAGES = [
-    "/api/categories", "/api/products", "/api/products?q=товар", "/api/products?category=dept", "/api/products?ids={ids}", "/api/products/filters",
+    "/api/categories", "/api/showcase", "/api/products", "/api/products?q=товар", "/api/products?category=dept", "/api/products?ids={ids}", "/api/products/filters",
     "/api/products/p1", "/api/products/p1/related", "/api/products/p1/together", "/api/variants?{variants}", "/api/orders/{token}",
     "/api/seo/head?path=/product/p1", "/api/seo/head?path=/catalog/dept", "/sitemap.xml", "/feed/google.xml",
     "/admin/", "/admin/orders", "/admin/orders/{last}", "/admin/products", "/admin/products?category=1", "/admin/products/2",

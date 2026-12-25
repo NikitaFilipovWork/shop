@@ -50,6 +50,33 @@ class ProductPage(BaseModel):
     page_size: int
 
 
+class Offer(BaseModel):
+    """Варіант, який покладемо в кошик одним натиском: найдешевший з наявних."""
+
+    variant_id: int
+    label: str
+    price: Money
+    old_price: Money | None
+    stock: int
+    image: str  # мініатюра
+    photo: str  # велике фото
+
+
+class ShowcaseItem(ProductListItem):
+    offer: Offer
+
+
+class ShowcaseCategory(BaseModel):
+    name: str
+    slug: str
+    count: int  # усі товари розділу разом із підкатегоріями
+    items: list[ShowcaseItem]  # лише в наявності та з фото, популярні — першими
+
+
+class Showcase(BaseModel):
+    categories: list[ShowcaseCategory]
+
+
 class Facets(BaseModel):
     brands: list[str]
     colors: list[ColorOut]

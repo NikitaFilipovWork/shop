@@ -16,6 +16,7 @@ from app.schemas.catalog import (
     ProductDetail,
     ProductListItem,
     ProductPage,
+    Showcase,
     VariantBrief,
 )
 from app.schemas.orders import Email
@@ -30,6 +31,12 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 @router.get("/categories")
 async def categories(session: Session) -> list[CategoryOut]:
     return await catalog.list_categories(session)
+
+
+@router.get("/showcase")
+async def showcase(session: Session) -> Showcase:
+    """Головна сторінка: плитки розділів і товари для набору «Зберіть рюкзак»."""
+    return await catalog.showcase(session)
 
 
 @router.get("/products")

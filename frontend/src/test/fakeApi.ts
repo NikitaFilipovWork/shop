@@ -64,6 +64,37 @@ export const facets = {
   max_price: 2399,
 }
 
+/** Товар для вітрини головної; ціна й варіант — те, що ляже в кошик. */
+export const showcaseItem = (variant: number, name: string, price: number, label = '', slug = `p${variant}`) => ({
+  ...backpack,
+  id: variant,
+  slug,
+  name,
+  price,
+  old_price: null,
+  image: `/media/thumbs/${variant}.webp`,
+  offer: { variant_id: variant, label, price, old_price: null, stock: 3, image: `/media/thumbs/${variant}.webp`, photo: `/media/${variant}.webp` },
+})
+
+export const showcase = {
+  categories: [
+    {
+      name: 'Рюкзаки',
+      slug: 'riukzaky',
+      count: 3,
+      items: [
+        showcaseItem(100, 'Сумка-бананка', 90),
+        showcaseItem(101, 'Рюкзак Зоряний', 1000, 'Синій', 'r1'),
+        showcaseItem(102, 'Рюкзак Чорний', 1200),
+      ],
+    },
+    { name: 'Пенали', slug: 'penaly', count: 1, items: [showcaseItem(201, 'Пенал Кіт', 200)] },
+    { name: 'Пляшки для води', slug: 'pliashky', count: 1, items: [showcaseItem(301, 'Пляшка Акула', 150)] },
+    { name: 'Канцелярія', slug: 'kantseliariia', count: 5, items: [showcaseItem(501, 'Фломастери 12 шт.', 60)] },
+    { name: 'Ланчбокси', slug: 'lanchboksy', count: 1, items: [showcaseItem(401, 'Ланчбокс Лис', 100)] },
+  ],
+}
+
 export type FakeRequest = { url: URL; method: string; body: unknown }
 type Handler = (url: URL, req: FakeRequest) => { status?: number; body: unknown } | undefined
 
@@ -111,6 +142,7 @@ export function installFakeApi(overrides: Handler = () => undefined) {
 
     const path = url.pathname
     if (path === '/api/categories') return respond(categories)
+    if (path === '/api/showcase') return respond({ categories: [] })
     if (path === '/api/products/filters') return respond(facets)
     if (path === '/api/products') {
       const items = url.searchParams.get('category') === 'termosy' ? [thermos] : [backpack, thermos]

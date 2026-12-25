@@ -21,9 +21,13 @@ from app.schemas.catalog import (
     ColorOut,
     Facets,
     ImageOut,
+    Offer,
     ProductDetail,
     ProductListItem,
     ProductPage,
+    Showcase,
+    ShowcaseCategory,
+    ShowcaseItem,
     SpecOut,
     VariantBrief,
     VariantOut,
@@ -218,6 +222,74 @@ def _to_list_item(p: Product) -> ProductListItem:
         is_featured=p.is_featured,
         # Один варіант — покупець може додати товар у кошик прямо зі списку.
         variant_id=p.variants[0].id if len(p.variants) == 1 else None,
+    )
+
+
+SHOWCASE_ITEMS = 16  # товарів на розділ: досить, щоб було з чого обирати, і відповідь лишається легкою
+
+
+def _to_showcase_item(p: Product) -> ShowcaseItem:
+    v = min((v for v in p.variants if v.stock > 0), key=lambda v: v.price)
+    photo = next((i for i in p.images if i.variant_id == v.id), p.images[0]).url
+    return ShowcaseItem(
+        **_to_list_item(p).model_dump(),
+        offer=Offer(
+            variant_id=v.id,
+            label=variant_label(v),
+            price=v.price,
+            old_price=v.old_price,
+            stock=v.stock,
+            image=media.thumb_url(photo),
+            photo=photo,
+        ),
+    )
+
+
+async def showcase(session: AsyncSession) -> Showcase:
+    """Розділи для головної. Один запит по товарах на всі розділи, тож кількість запитів не залежить від їх числа."""
+    categories = await visible_categories(session)
+    rows = [(c.id, c.slug, c.parent_id) for c in categories]
+    visible = {c.id for c in categories}
+    tops = [c for c in categories if c.parent_id not in visible]
+    top_of = {cid: c.id for c in tops for cid in _descendants(rows, {c.id})}
+    if not top_of:
+        return Showcase(categories=[])
+
+    department = case(top_of, value=Product.category_id)
+    counts = dict(
+        (
+            await session.execute(
+                select(department, func.count())
+                .where(Product.is_published.is_(True), Product.category_id.in_(top_of), Product.variants.any())
+                .group_by(department)
+            )
+        ).all()
+    )
+    sales = _sales()
+    popular = (Product.is_featured.desc(), func.coalesce(sales.c.sold, 0).desc(), Product.id.desc())
+    ranked = (
+        select(Product.id, func.row_number().over(partition_by=department, order_by=popular).label("place"))
+        .outerjoin(sales, sales.c.product_id == Product.id)
+        .where(
+            Product.is_published.is_(True),
+            Product.category_id.in_(top_of),
+            Product.variants.any(Variant.stock > 0),
+            Product.images.any(),
+        )
+        .subquery()
+    )
+    products = await session.scalars(
+        select(Product)
+        .join(ranked, ranked.c.id == Product.id)
+        .where(ranked.c.place <= SHOWCASE_ITEMS)
+        .order_by(ranked.c.place)
+        .options(selectinload(Product.variants), selectinload(Product.images), selectinload(Product.category))
+    )
+    items: dict[int, list[ShowcaseItem]] = {c.id: [] for c in tops}
+    for p in products:
+        items[top_of[p.category_id]].append(_to_showcase_item(p))
+    return Showcase(
+        categories=[ShowcaseCategory(name=c.name, slug=c.slug, count=counts.get(c.id, 0), items=items[c.id]) for c in tops]
     )
 
 
