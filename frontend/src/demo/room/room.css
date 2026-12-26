@@ -1,46 +1,41 @@
-/* Кімната школяра. Імена товарів і ціни — паперові ярлички на стіні кольору зошита. */
+/* Кімната школяра. Меню й кнопки стоять поруч із кімнатою, а не поверх неї. --top — висота шапки сайту. */
 .main:has(> .room:not(.room--list)) {
   max-width: none;
   padding: 0;
 }
+.room:not(.room--list) {
+  position: relative;
+  display: grid;
+  grid-template: 'title stage' auto 'stops stage' auto 'tools stage' 1fr / 236px minmax(0, 1fr);
+  height: max(calc(100svh - var(--top, 150px)), min(100svh, 440px));
+}
 .room--list {
   display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
   gap: 20px;
 }
-.room__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.room:not(.room--list) .room__head {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  height: 0;
-  align-items: flex-start;
-  pointer-events: none;
-}
-.room:not(.room--list) .room__head > * {
-  margin: 16px clamp(16px, 3vw, 40px);
-  pointer-events: auto;
+.room--list > :not(.room__title, .room__switch) {
+  grid-column: 1 / -1;
 }
 .room h1 {
-  font-size: clamp(20px, 2.2vw, 32px);
+  font-size: 26px;
+  line-height: 1.15;
   letter-spacing: -0.02em;
 }
-.room:not(.room--list) .room__title {
+.room__title {
+  grid-area: title;
   display: grid;
-  gap: 6px;
-  max-width: 340px;
-  padding: 14px 18px 16px;
-  border-radius: 14px;
-  background: #fff;
-  transition: opacity 0.3s;
+  gap: 8px;
+  padding: 26px 24px 22px;
 }
-.is-inside:not(.room--list) .room__title {
-  opacity: 0;
-  pointer-events: none;
+.room__title p {
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.room--list .room__title {
+  grid-area: auto;
+  padding: 0;
 }
 .room__switch,
 .room__stops button,
@@ -51,22 +46,67 @@
   border: 0;
   border-radius: 10px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 14px;
   cursor: pointer;
 }
 .room__switch {
   flex: none;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
-.room__track {
-  position: relative;
-  min-height: 100svh;
+.room__stops {
+  grid-area: stops;
+  display: grid;
+  gap: 2px;
+  padding: 0 10px;
+}
+.room__stops button {
+  text-align: left;
+  transition: background 0.25s, color 0.25s;
+}
+.room__stops button:hover,
+.room__switch:hover {
+  background: #eef1fb;
+}
+.room__stops button[aria-current='true'] {
+  background: var(--deep);
+  color: #fff;
+}
+.room__tools {
+  grid-area: tools;
+  align-self: end;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+.room__zoom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.room__zoom button {
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--deep);
+  font: 400 24px/1 var(--font, inherit);
+  cursor: pointer;
+}
+.room__zoom button:hover {
+  background: #eef1fb;
+}
+.room__zoom button:disabled {
+  background: none;
+  color: #a9b0cf;
+  cursor: default;
 }
 .room__stage {
-  position: sticky;
-  top: 0;
-  height: 100svh;
+  grid-area: stage;
+  position: relative;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
   background: #dfe5f6;
 }
 .room__view,
@@ -106,7 +146,7 @@
   accent-color: var(--deep);
 }
 
-/* Ярлички: нитка від речі до папірця з ціною. Місце (translate) задає сцена. */
+/* Ярлички: нитка від речі до папірця з ціною. Місце задає сцена. */
 .room__tags {
   position: absolute;
   inset: 0;
@@ -117,7 +157,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  transform: translate(-50%, -100%);
+  will-change: transform;
   padding: 5px 10px;
   border: 0;
   border-radius: 6px;
@@ -134,6 +174,10 @@
 .room__tag.is-on {
   opacity: 1;
   pointer-events: auto;
+}
+.room__tag.is-out {
+  opacity: 0;
+  pointer-events: none;
 }
 .room__tag::before {
   content: '';
@@ -174,69 +218,15 @@
   outline-offset: 2px;
 }
 
-.room__zoom {
-  position: absolute;
-  right: clamp(12px, 3vw, 40px);
-  bottom: calc(20px + var(--cut, 0px));
-  display: grid;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.97);
-}
-.room__zoom button {
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: var(--deep);
-  font: 400 26px/1 var(--font, inherit);
-  cursor: pointer;
-}
-.room__zoom button:hover {
-  background: #eef1fb;
-}
-.room__zoom button:disabled {
-  background: none;
-  color: #a9b0cf;
-  cursor: default;
-}
-
-.room__stops {
-  position: absolute;
-  bottom: calc(20px + var(--cut, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  width: max-content;
-  max-width: 100%;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-radius: 14px;
-  /* Не суцільний білий: під суцільним меню Chrome відкидає частину полотна не з того боку,
-     і вгорі кімнати лишається порожнє місце. */
-  background: rgb(255 255 255 / 0.97);
-}
-.room__stops button {
-  flex: none;
-  background: none;
-}
-.room__stops button:hover {
-  background: #eef1fb;
-}
-.room__stops button[aria-current='true'] {
-  background: var(--deep);
-  color: #fff;
-}
-.is-held .room__stops {
-  visibility: hidden;
+.room__tip {
+  display: none;
 }
 
 .room__card {
   position: absolute;
   z-index: 4;
-  right: clamp(16px, 6vw, 96px);
-  top: calc(50% - var(--cut, 0px) / 2);
+  right: clamp(16px, 5vw, 80px);
+  top: 50%;
   transform: translateY(-50%);
   width: min(360px, 40vw);
   display: grid;
@@ -321,19 +311,75 @@
   padding: 0 8px;
   font-size: 14px;
 }
-@media (max-width: 759px) {
-  .room__stops {
-    left: 0;
-    right: 0;
-    bottom: var(--cut, 0px);
-    transform: none;
-    border-radius: 0;
-    width: auto;
-    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+/* Телефон і планшет сторч: зверху назва й кнопки, знизу всі зони одразу, решта екрана — кімната. */
+@media (max-width: 639px), (max-width: 899px) and (orientation: portrait) {
+  .page:has(.room:not(.room--list)) :is(.search, .header__nav) {
+    display: none;
+  }
+  /* Посилання зі смужки тут зайві: ми вже в кімнаті, а кожен рядок забирає в неї висоту. */
+  .page:has(.room:not(.room--list)) .demo-note {
+    padding-block: 4px;
+    font-size: 12px;
+  }
+  .page:has(.room:not(.room--list)) .demo-note a {
+    display: none;
+  }
+  .page:has(.room:not(.room--list)) .header__row {
+    padding-block: 6px;
+  }
+  .room:not(.room--list) {
+    grid-template: 'title tools' auto 'stage stage' minmax(0, 1fr) 'stops stops' auto / minmax(0, 1fr) auto;
+  }
+  .room:not(.room--list) h1 {
+    font-size: 18px;
+  }
+  .room:not(.room--list) .room__title {
+    align-content: center;
+    padding: 4px 0 4px 14px;
+  }
+  .room:not(.room--list) .room__title p {
+    display: none;
+  }
+  .room__tools {
+    align-self: center;
+    display: flex;
+    gap: 6px;
+    padding: 4px 8px 4px 0;
   }
   .room__zoom {
-    top: 76px;
-    bottom: auto;
+    box-shadow: none;
+  }
+  .room__zoom button {
+    width: 44px;
+  }
+  .room__stops {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  }
+  .room__stops button {
+    min-height: 50px;
+    padding: 4px 2px;
+    font-size: clamp(12px, 3.4vw, 16px);
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .room__tip {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    translate: -50%;
+    display: block;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 9px 16px;
+    border-radius: 10px;
+    background: var(--deep);
+    color: #fff;
+    font-size: 14px;
+    text-align: center;
+    pointer-events: none;
   }
   .room__tag {
     padding: 4px 8px;
@@ -347,24 +393,53 @@
     padding: 6px 11px;
     font-size: 15px;
   }
+  /* Картка коротка, щоб над нею лишилося місце для самої речі. */
   .room__card {
     left: 0;
     right: 0;
     top: auto;
-    bottom: var(--cut, 0px);
+    bottom: 0;
     width: auto;
     transform: none;
-    gap: 10px;
-    padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 16px 16px calc(10px + env(safe-area-inset-bottom));
     border-radius: 18px 18px 0 0;
   }
-  .room:not(.room--list) .room__head > * {
-    margin: 12px;
+  .room__card > * {
+    grid-column: 1 / -1;
   }
-  .room:not(.room--list) .room__title {
-    gap: 2px;
-    padding: 9px 14px 11px;
-    font-size: 14px;
+  .room__card > .room__close {
+    grid-column: auto; /* інакше хрестик рахує відступ від тексту, а не від краю */
+  }
+  .room__card h2 {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .room__card .room__all {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 16px;
+  }
+  .room__card .price__now {
+    font-size: 24px;
+  }
+  .room__card > .price {
+    grid-column: 1;
+  }
+  .room__card > .stock {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .room__close {
+    top: 4px;
+    right: 6px;
+  }
+  .room__steps {
+    margin: 0;
   }
   /* Коротко: «Списком». Читач з екрана чує повний підпис. */
   .room__long {
@@ -379,11 +454,64 @@
   .room__switch span:last-child::first-letter {
     text-transform: uppercase;
   }
-  .room__card h2 {
-    font-size: 19px;
+}
+/* Телефон, покладений на бік: меню вужче, щоб кімнаті лишилося місце. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .page:has(.room:not(.room--list)) :is(.search, .header__nav, .demo-note a) {
+    display: none;
   }
-  .room__steps {
-    margin: 0;
+  .page:has(.room:not(.room--list)) .header__row {
+    padding-block: 4px;
+  }
+  .page:has(.room:not(.room--list)) .demo-note {
+    padding-block: 2px;
+    font-size: 12px;
+  }
+  .room:not(.room--list) {
+    grid-template-columns: 176px minmax(0, 1fr);
+    height: max(calc(100svh - var(--top, 90px)), 250px);
+    overflow: hidden;
+  }
+  .room__title p {
+    display: none;
+  }
+  .room:not(.room--list) .room__title {
+    padding: 10px 14px 6px;
+  }
+  .room h1 {
+    font-size: 18px;
+  }
+  .room__stops button {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .room__tools {
+    display: flex;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .room__zoom button {
+    width: 34px;
+    height: 40px;
+  }
+  .room__switch {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .room__long {
+    display: none;
+  }
+  .room__switch span:last-child {
+    display: inline-block;
+  }
+  .room__switch span:last-child::first-letter {
+    text-transform: uppercase;
+  }
+  .room__card {
+    padding: 16px;
+    max-height: 100%;
+    overflow-y: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

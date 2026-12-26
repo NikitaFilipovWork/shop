@@ -37,12 +37,20 @@ const LIGHT = /* glsl */ `
 `
 
 /** Світло з'їхало сюди в occlusionTexture: стандартне місце для картинки з другою розгорткою. held: 0 — на місці, 1 — у руках. */
-export function bake(root: Object3D, held: IUniform<number>, anisotropy: number) {
-  const done = new Map<MeshStandardMaterial, MeshStandardMaterial>()
+/** simple — для телефона: стіни, меблі й тканини без живих відблисків, рельєф уже намальований (tools/room/pack.mjs). Удвічі-втричі легше. */
+export function bake(root: Object3D, held: IUniform<number>, anisotropy: number, simple = false) {
+  const done = new Map<MeshStandardMaterial, MeshStandardMaterial | MeshBasicMaterial>()
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return
     const source = o.material as MeshStandardMaterial
     let m = done.get(source)
+    if (!m && simple && source.aoMap && source.metalness < 0.5 && !source.transparent && source.emissive.getHex() === 0) {
+      const { map, aoMap, color, vertexColors, side, alphaTest } = source
+      aoMap.colorSpace = SRGBColorSpace
+      m = new MeshBasicMaterial({ map, color, vertexColors, side, alphaTest, lightMap: aoMap, lightMapIntensity: RANGE * Math.PI, dithering: true })
+      if (map) map.anisotropy = anisotropy
+      done.set(source, m)
+    }
     if (!m) {
       m = source.clone()
       done.set(source, m)

@@ -16,7 +16,32 @@ const root = doc.getRoot()
 const LIGHT = hi ? 2048 : 1024
 const HEAVY = { linb: 0.5, linen: 0.3, linp: 0.4, lint: 0.4, linr: 0.5, knit: 0.5, potted_plant_02_pot: 0.5, potted_plant_01_pot: 0.5, potted_plant_04: 0.5, potted_plant_01_leaves: 0.7, soon2: 0.6, soon3: 0.45, soon: 0.6, glow: 0.35 }
 const FINE = { lantern: 0.0005, linb: 0.0008 }
-const LESS = hi ? 1 : 0.65
+const LESS = hi ? 1 : 0.5
+
+/** Телефон малює стіни й меблі без рельєфу: тіні від волокон і швів одразу кладемо на сам малюнок. */
+const painted = new Map()
+async function relief(m) {
+  const [map, bumps] = [m.getBaseColorTexture(), m.getNormalTexture()]
+  if (!bumps) return
+  m.setNormalTexture(null)
+  if (!map) return
+  // Не за іменами: Image_0 є і в рюкзака, і в термокружки.
+  if (!painted.has(map)) painted.set(map, new Map())
+  const done = painted.get(map)
+  if (!done.has(bumps)) {
+    const { data, info } = await sharp(map.getImage()).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const n = await sharp(bumps.getImage()).resize(info.width, info.height, { fit: 'fill' }).removeAlpha().raw().toBuffer()
+    const force = m.getNormalScale()
+    for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+      const light = 1 + force * ((n[j] / 127.5 - 1) * -0.45 + (n[j + 1] / 127.5 - 1) * 0.6)
+      const k = Math.min(1.6, Math.max(0.45, light)) ** 0.4545
+      for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, data[i + c] * k)
+    }
+    done.set(bumps, doc.createTexture(map.getName()).setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png'))
+  }
+  m.setBaseColorTexture(done.get(bumps))
+}
+if (!hi) for (const m of root.listMaterials()) await relief(m)
 
 const lights = {}
 for (const name of ['floor', 'shell', 'desk', 'props', 'goods', 'soon']) {
@@ -42,9 +67,9 @@ for (const node of root.listNodes()) {
   for (const p of mesh.listPrimitives()) {
     const m = p.getMaterial()
     const name = m.getName().replace(/\.\d+$/, '')
-    const k = atlas === 'goods' ? 1 : (HEAVY[name] ?? 1) * ((HEAVY[name] ?? 1) < 1 || !hi ? LESS : 1)
+    const k = atlas === 'goods' ? (hi ? 1 : 0.55) : (HEAVY[name] ?? 1) * ((HEAVY[name] ?? 1) < 1 || !hi ? LESS : 1)
     weldPrimitive(p)
-    if (k < 1) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: k, error: FINE[name] ?? (name.includes('_pot') || name === 'potted_plant_04' ? 0.006 : hi ? 0.0015 : 0.004) })
+    if (k < 1) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: k, error: (FINE[name] ?? (name.includes('_pot') || name === 'potted_plant_04' ? 0.006 : atlas === 'goods' ? 0.002 : 0.0015)) * (hi ? 1 : 3) })
     const map = m.getBaseColorTexture()
     const rough = m.getRoughnessFactor()
     const plain = m.getAlphaMode() === 'OPAQUE' && m.getMetallicFactor() < 0.5 && Math.max(...m.getEmissiveFactor()) === 0
@@ -82,12 +107,13 @@ for (const node of root.listNodes()) {
 await doc.transform(dedup(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 16 }))
 
 const BIG = { floor: 1024, oak: 1024, bead: 1024, board: 1024, plaster: 512, floor_n: 1024, oak_n: 512, bead_n: 512, board_n: 512, plaster_n: 512, linen: 512, linen_n: 512, wool: 512, wool_n: 512, knit: 512, knit_n: 512, wicker: 512, wicker_n: 512, velvet: 256, velvet_n: 256, potted_plant_04_diff: 512, potted_plant_04_nor_gl: 256, globe: 512, soon_kosa: 512, soon_klit: 512, soon_line: 1024 }
+const CLEAR = new Set(['oak', 'floor', 'bead', 'knit', 'linen']) // найбільше на екрані: чіткі й на телефоні
 for (const t of root.listTextures()) {
   const name = t.getName()
   if (name.startsWith('light-')) continue
   const [w, h] = t.getSize()
   const normal = /_n$|_nor_gl$/.test(name) || root.listMaterials().some((m) => m.getNormalTexture() === t)
-  const max = (BIG[name] ?? (normal ? 512 : name.startsWith('potted') ? 1024 : 1024)) / (hi ? 1 : 2)
+  const max = (BIG[name] ?? (normal ? 512 : name.startsWith('potted') ? 1024 : 1024)) / (hi || CLEAR.has(name) ? 1 : 2)
   const k = Math.min(1, max / Math.max(w, h))
   const image = await sharp(t.getImage()).resize(Math.max(4, Math.round(w * k)), Math.max(4, Math.round(h * k)), { fit: 'fill' }).webp({ quality: normal ? 72 : hi ? 80 : 76, alphaQuality: 80, effort: 6 }).toBuffer()
   t.setImage(image).setMimeType('image/webp')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi, useCategories, type Category, type ProductListItem, type ProductPage } from '../../api'
 import { LoadError } from '../../components/LoadError'
@@ -17,7 +17,6 @@ import { allOf, sectionFor, SOON } from './things'
 import { ZONES } from './view'
 
 const TURN = Math.PI / 12
-const LET_GO = 90 // стільки пікселів прокрутки — і річ повертається на місце
 const ORDER = ZONES.flatMap((z) => z.things)
 const SPOTS = Object.fromEntries(ZONES.flatMap((z, i) => (z.spot ? [[`zone-${i}`, z.spot]] : [])))
 
@@ -70,37 +69,36 @@ function Held({ name, p, onClose, onNext }: { name: string; p?: ProductListItem;
       {section ? <AllLikeThis key={section.slug} section={section} /> : !p && categories && <p className="room__soon">Скоро в продажу</p>}
       <div className="room__steps">
         <button type="button" onClick={() => onNext(-1)}>
-          Попередня річ
+          <span>Попередня річ</span>
         </button>
         <button type="button" onClick={() => onNext(1)}>
-          Наступна річ
+          <span>Наступна річ</span>
         </button>
       </div>
     </>
   )
 }
 
-function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; onFail: () => void; onStop: (stop: number) => void }) {
-  const track = useRef<HTMLDivElement>(null)
+function Room({ goods, onFail, aside }: { goods: Map<string, ProductListItem>; onFail: () => void; aside: ReactNode }) {
   const host = useRef<HTMLDivElement>(null)
-  const stops = useRef<HTMLElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   const scene = useRef<RoomScene | null>(null)
   const tags = useRef(new Map<string, HTMLElement>())
-  const takenAt = useRef(0)
-  const progress = useRef(0)
   const [ready, setReady] = useState(false)
   const [loaded, setLoaded] = useState(0)
   const [stop, setStop] = useState(0)
+  const [flying, setFlying] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [held, setHeld] = useState<string | null>(null)
   const [can, setCan] = useState({ in: true, out: false, near: false })
-  const heldNow = useRef(held)
-  const walkTo = useRef<(i: number) => void>(() => undefined)
 
-  const take = useCallback((slug: string | null) => {
-    heldNow.current = slug
-    takenAt.current = window.scrollY
-    setHeld(slug)
-    scene.current?.focus(slug)
+  const stopNow = useRef(0) // зону могли обрати ще до того, як кімната відчинилася
+  const walk = useCallback((i: number) => {
+    stopNow.current = i
+    setHeld(null)
+    setTouched(true)
+    setStop(i)
+    scene.current?.goTo(i)
   }, [])
 
   useEffect(() => {
@@ -113,15 +111,17 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
         tags: tags.current,
         spots: SPOTS,
         onProgress: (part) => !closed && setLoaded(part),
-        onPick: take,
+        onPick: (name, near) => (near ? setHeld(name) : walk(ZONES.findIndex((z) => z.things.includes(name)))),
+        onFly: (now) => !closed && setFlying(now),
         onZoom: (now) => !closed && setCan(now),
-        onOut: () => walkTo.current(0),
+        onOut: () => walk(0),
+        onDrop: () => !closed && setHeld(null),
         onLost: () => !closed && onFail(),
         fullModel: demoModel,
       })
       if (closed) return opened.dispose()
       scene.current = opened
-      opened.goTo(progress.current)
+      opened.goTo(stopNow.current)
       setReady(true)
     }
     open().catch(() => !closed && onFail())
@@ -130,30 +130,26 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
       scene.current?.dispose()
       scene.current = null
     }
-  }, [goods, onFail, take])
+  }, [goods, onFail, walk])
 
-  // Камера їде за прокруткою сторінки: працюють колесо, палець, клавіатура й смуга прокрутки.
+  // Річ у руках стоїть там, де вільно: на телефоні над карткою, на комп'ютері — ліворуч від неї.
+  // Кнопка розділу довантажується пізніше, тож картка ще підростає.
   useEffect(() => {
-    const follow = () => {
-      const el = track.current
-      if (!el) return
-      const way = el.offsetHeight - innerHeight
-      const p = way > 0 ? (Math.min(way, Math.max(0, -el.getBoundingClientRect().top)) / way) * (ZONES.length - 1) : 0
-      progress.current = p
-      scene.current?.goTo(p)
-      setStop(Math.round(p))
-      // Поки видно шапку сайту, низ кімнати за краєм вікна: меню піднімаємо, щоб його було видно.
-      el.style.setProperty('--cut', `${Math.max(0, Math.round(el.getBoundingClientRect().top))}px`)
-      if (heldNow.current && Math.abs(window.scrollY - takenAt.current) > LET_GO) take(null)
+    const over = card.current
+    const measure = () => {
+      const stage = host.current?.parentElement
+      if (!held || !stage || !over) return scene.current?.focus(held, 0, 0)
+      const wide = over.offsetWidth >= stage.offsetWidth * 0.8
+      const under = Math.max(0, stage.offsetTop + stage.offsetHeight - over.offsetTop)
+      const beside = Math.max(0, stage.offsetLeft + stage.offsetWidth - over.offsetLeft)
+      scene.current?.focus(held, wide ? under : 0, wide ? 0 : beside)
     }
-    follow()
-    window.addEventListener('scroll', follow, { passive: true })
-    window.addEventListener('resize', follow)
-    return () => {
-      window.removeEventListener('scroll', follow)
-      window.removeEventListener('resize', follow)
-    }
-  }, [take])
+    measure()
+    if (!over || !window.ResizeObserver) return
+    const watch = new ResizeObserver(measure)
+    watch.observe(over)
+    return () => watch.disconnect()
+  }, [held, ready])
 
   // Поклали річ — клавіатура знову на її ярличку.
   const lastHeld = useRef<string | null>(null)
@@ -163,28 +159,11 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
   }, [held])
 
   // З'явилися інші ярлички — сцена має поставити їх на місця.
-  useEffect(() => scene.current?.goTo(progress.current), [ready, stop, held])
+  useEffect(() => scene.current?.refresh(), [ready, stop, held, flying, can.near])
 
-  useEffect(() => {
-    onStop(stop)
-    const menu = stops.current
-    const now = menu?.children[stop] as HTMLElement | undefined
-    if (menu && now) menu.scrollLeft = now.offsetLeft - (menu.clientWidth - now.offsetWidth) / 2
-  }, [stop, onStop])
-
-  const walk = useCallback((i: number) => {
-    take(null)
-    const el = track.current
-    if (!el) return
-    const top = window.scrollY + el.getBoundingClientRect().top + ((el.offsetHeight - innerHeight) * i) / (ZONES.length - 1)
-    window.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }, [take])
-  useEffect(() => {
-    walkTo.current = walk
-  }, [walk])
   const step = (by: number) => {
     const list = ORDER.filter((name) => goods.has(name) || SOON[name])
-    take(list[(list.indexOf(held!) + by + list.length) % list.length])
+    setHeld(list[(list.indexOf(held!) + by + list.length) % list.length])
   }
   // На вікні, а не на картці: після «Купити» кнопка зникає, і фокус лишається ніде.
   useEffect(() => {
@@ -196,7 +175,7 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
       ArrowLeft: () => scene.current?.turn(-TURN, 0),
     }
     // Без речі в руках стрілки вгору й униз гортають сторінку, як завжди.
-    if (held) Object.assign(act, { Escape: () => take(null), ArrowUp: () => scene.current?.turn(0, -TURN), ArrowDown: () => scene.current?.turn(0, TURN) })
+    if (held) Object.assign(act, { Escape: () => setHeld(null), ArrowUp: () => scene.current?.turn(0, -TURN), ArrowDown: () => scene.current?.turn(0, TURN) })
     const press = (e: KeyboardEvent) => {
       if (!act[e.key] || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('input, select, textarea')) return
       e.preventDefault()
@@ -204,7 +183,7 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  }, [held, take])
+  }, [held])
 
   const item = held ? goods.get(held) : undefined
   const title = item?.name ?? (held ? SOON[held].title : '')
@@ -212,9 +191,28 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
     if (el) tags.current.set(name, el)
     else tags.current.delete(name)
   }
+  const calm = ready && !held && !flying
   return (
-    <div ref={track} className="room__track" style={{ height: `${ZONES.length * 100}svh` }}>
-      <div className={`room__stage${ready ? ' is-ready' : ''}${held ? ' is-held' : ''}`}>
+    <>
+      <nav className="room__stops" aria-label="Зони кімнати">
+        {ZONES.map((z, i) => (
+          <button key={z.title} type="button" aria-current={i === stop} onClick={() => walk(i)}>
+            {z.title}
+          </button>
+        ))}
+      </nav>
+      <div className="room__tools">
+        <div className="room__zoom">
+          <button type="button" aria-label="Віддалити" disabled={!can.out} onClick={() => scene.current?.zoom(-1)}>
+            −
+          </button>
+          <button type="button" aria-label="Наблизити" disabled={!can.in} onClick={() => scene.current?.zoom(1)}>
+            +
+          </button>
+        </div>
+        {aside}
+      </div>
+      <div className={`room__stage${ready ? ' is-ready' : ''}${held ? ' is-held' : ''}`} onPointerDown={() => setTouched(true)}>
         <Poster />
         <div ref={host} className="room__view" />
         {!ready && (
@@ -226,9 +224,9 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
         <div className="room__tags">
           {ZONES.map((z, i) => {
             if (!z.spot) return null
-            const on = ready && stop === 0 && !held && !can.near
+            const on = calm && stop === 0 && !can.near
             return (
-              <button key={z.title} type="button" ref={tag(`zone-${i}`)} className={`room__tag room__tag--spot${on ? ' is-on' : ''}`} style={on ? undefined : { visibility: 'hidden' }} aria-label={`Підійти: ${z.title}`} onClick={() => walk(i)}>
+              <button key={z.title} type="button" ref={tag(`zone-${i}`)} className={`room__tag room__tag--spot${on ? ' is-on' : ''}`} style={{ visibility: on ? 'visible' : 'hidden' }} aria-label={`Підійти: ${z.title}`} onClick={() => walk(i)}>
                 <span>{z.title}</span>
               </button>
             )
@@ -236,7 +234,7 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
           {ZONES.map((z, i) =>
             z.things.map((name) => {
               const p = goods.get(name)
-              const on = ready && i === stop && !held
+              const on = calm && i === stop
               if (!p && !SOON[name]) return null
               return (
                 <button
@@ -244,9 +242,9 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
                   type="button"
                   ref={tag(name)}
                   className={`room__tag${p ? '' : ' room__tag--soon'}${on ? ' is-on' : ''}`}
-                  style={on ? undefined : { visibility: 'hidden' }}
+                  style={{ visibility: on ? 'visible' : 'hidden' }}
                   aria-label={`Роздивитися: ${p ? `${p.name}, ${formatPrice(p.price)}` : `${SOON[name].title}, скоро в продажу`}`}
-                  onClick={() => take(name)}
+                  onClick={() => setHeld(name)}
                 >
                   <span>{p ? formatPrice(p.price) : 'Скоро'}</span>
                 </button>
@@ -254,38 +252,24 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
             }),
           )}
         </div>
-        <nav ref={stops} className="room__stops" aria-label="Зупинки в кімнаті">
-          {ZONES.map((z, i) => (
-            <button key={z.title} type="button" aria-current={i === stop} onClick={() => walk(i)}>
-              {z.title}
-            </button>
-          ))}
-        </nav>
-        <div className="room__zoom">
-          <button type="button" aria-label="Наблизити" disabled={!can.in} onClick={() => scene.current?.zoom(1)}>
-            +
-          </button>
-          <button type="button" aria-label="Віддалити" disabled={!can.out} onClick={() => scene.current?.zoom(-1)}>
-            −
-          </button>
-        </div>
-        {held && (
-          <div className="room__card" role="dialog" aria-label={title}>
-            <Held name={held} p={item} onClose={() => take(null)} onNext={step} />
-          </div>
-        )}
+        {ready && !touched && <p className="room__tip">Рухайте кімнату й торкайтеся речей</p>}
       </div>
-    </div>
+      {held && (
+        <div ref={card} className="room__card" role="dialog" aria-label={title}>
+          <Held name={held} p={item} onClose={() => setHeld(null)} onNext={step} />
+        </div>
+      )}
+    </>
   )
 }
 
-/** Лише тестовий сайт: дитяча кімната з партою, де речі — справжні товари магазину. */
+/** Лише тестовий сайт: дитяча кімната з партою, де лежить усе зі списку до школи. */
 export default function RoomPage() {
   useTitle('Кімната школяра')
   const { data, error, reload } = useApi<ProductPage>('/api/products?page_size=60')
   const [list, setList] = useState(slowNetwork)
   const [failed, setFailed] = useState(false)
-  const [stop, setStop] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
   const goods = useMemo(() => {
     const all = new Map(data?.items.map((p) => [p.slug, p]))
     return new Map(ORDER.flatMap((s) => (all.has(s) ? [[s, all.get(s)!] as const] : [])))
@@ -295,22 +279,32 @@ export default function RoomPage() {
     setList(true)
   }, [])
 
+  // Кімната займає рівно те, що лишилося на екрані під шапкою.
+  useLayoutEffect(() => {
+    const fit = () => box.current?.style.setProperty('--top', `${Math.round(box.current.getBoundingClientRect().top + window.scrollY)}px`)
+    fit()
+    document.fonts?.ready.then(fit, () => undefined)
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [list])
+
+  const change = (
+    <button type="button" className="room__switch" aria-label={list ? 'Показати кімнату' : 'Показати списком'} onClick={() => (setFailed(false), setList(!list))}>
+      <span className="room__long">Показати </span>
+      <span>{list ? 'кімнату' : 'списком'}</span>
+    </button>
+  )
   return (
-    <div className={`room${list ? ' room--list' : ''}${stop > 0 ? ' is-inside' : ''}`}>
-      <div className="room__head">
-        <div className="room__title">
-          <h1>Кімната школяра</h1>
-          {!list && <p>Гортайте, наближайте й торкайтеся речей</p>}
-        </div>
-        <button type="button" className="room__switch" aria-label={list ? 'Показати кімнату' : 'Показати списком'} onClick={() => (setFailed(false), setList(!list))}>
-          <span className="room__long">Показати </span>
-          <span>{list ? 'кімнату' : 'списком'}</span>
-        </button>
+    <div ref={box} className={`room${list ? ' room--list' : ''}`}>
+      <div className="room__title">
+        <h1>Кімната школяра</h1>
+        {!list && <p>Тягніть кімнату, наближайте й торкайтеся речей</p>}
       </div>
       {error ? (
         <LoadError onRetry={reload} />
       ) : list ? (
         <>
+          {change}
           {failed && <p role="status">Не вдалося показати кімнату на цьому пристрої, тому тут список речей.</p>}
           {data ? <ProductGrid items={[...goods.values()]} /> : <p className="muted">Завантаження…</p>}
           <section className="room__later" aria-labelledby="room-later">
@@ -323,12 +317,10 @@ export default function RoomPage() {
           </section>
         </>
       ) : data ? (
-        <Room goods={goods} onFail={fail} onStop={setStop} />
+        <Room goods={goods} onFail={fail} aside={change} />
       ) : (
-        <div className="room__track">
-          <div className="room__stage">
-            <Poster />
-          </div>
+        <div className="room__stage">
+          <Poster />
         </div>
       )}
     </div>
