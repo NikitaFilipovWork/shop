@@ -25,6 +25,10 @@ echo "Стартував за $((SECONDS - START)) с"
 for path in catalog admin/login api/categories robots.txt; do curl -sf -o /dev/null "http://127.0.0.1:$PORT/$path" || { echo "Не відкрилось: $path"; docker logs smoke-app; exit 1; }; done
 HEAD=$(curl -sf "http://127.0.0.1:$PORT/")
 [[ $HEAD == *'content="noindex"'* && $HEAD == *'https://shop-demo.example.com/'* ]] || { echo "Немає заголовків від бекенду"; echo "$HEAD"; exit 1; }
+# 3D-кімната віддається стисненою ще під час збірки, інакше телефон качає вдвічі більше.
+ROOM=$(docker exec smoke-app sh -c "find / -xdev -name 'room-lo-*.glb' 2>/dev/null | head -1 | xargs -r basename")
+[ -n "$ROOM" ] || { echo "Немає файлу 3D-кімнати"; exit 1; }
+curl -sf -o /dev/null -D - -H 'Accept-Encoding: gzip' "http://127.0.0.1:$PORT/assets/$ROOM" | grep -qi '^content-encoding: gzip' || { echo "3D-кімната без стиснення"; exit 1; }
 docker stats --no-stream --format 'Пам'"'"'ять: {{.MemUsage}}' smoke-app
 if [ -n "$SMOKE_KEEP" ]; then trap - EXIT; fi
 echo "Усе гаразд"

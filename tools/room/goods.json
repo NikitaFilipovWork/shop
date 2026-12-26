@@ -1,21 +1,446 @@
 {
-  "penal-kite-599-shine-k26-599-11": {"at": [-4.6, 7.04, -2.0], "rot": [["x", -8], ["y", 16]]},
-  "ruchka-heleva-pyshy-styrai-shift-synia-ag1095-02-a": {"at": [-0.62, 7.16, -2.2], "rot": [["z", 30], ["x", -90], ["y", -38]]},
-  "ruchka-kulkova-ultron-neo-2kh-synia-ux-150-02": {"at": [-2.2, 7.16, -2.0], "rot": [["z", 30], ["x", -90], ["y", -22]]},
-  "sterzhen-helevyi-pyshy-styrai-1096-0-5mm-129-mm-synii-agr1096-02-a": {"at": [0.95, 7.04, -1.9], "rot": [["z", 30], ["x", -90], ["y", -8]]},
-  "nabir-humok-u-plastykovomu-boksi-minies-3-sht-asorti-k24-146": {"at": [0.75, 7.04, -3.75], "rot": [["y", -14]]},
-  "taimer-mekhanichnyi-cute-cats-k24-171-1": {"at": [-3.75, 7.04, -4.5], "rot": [["y", 14]]},
-  "flomastery-2549-magic-nabir-10-sht-2549-10": {"at": [-1.75, 7.04, -4.75], "rot": [["x", -7], ["y", 8]]},
-  "lanchboks-dc-dc25-160": {"at": [3.1, 7.04, -1.75], "rot": [["x", -90], ["y", 10]]},
-  "termokruzhka-510-ml-myatna-k25-458-2": {"at": [2.75, 7.04, -4.3], "rot": [["y", 12]]},
-  "pliashechka-dlia-vody-350-ml-hw-hw24-399": {"at": [4.15, 7.04, -3.9], "rot": [["y", -10]]},
-  "nastilnyi-konteiner-dlia-smittia-kruhlyi-chornyi-2131-01-a": {"at": [5.55, 7.04, -4.5], "rot": [["y", -14]]},
-  "papka-na-2-kh-kiltsakh-25mm-synia-1207-02-a": {"at": [-2.9, 11.65, -5.35], "rot": [["x", -9]]},
-  "papka-shvydkozshyvach-a4-zelena-1304-05-a": {"at": [0.0, 11.65, -5.35], "rot": [["x", -9]]},
-  "dysplei-knyha-a4-20-failiv-bc-bc25-249": {"at": [2.85, 11.65, -5.35], "rot": [["x", -9]]},
-  "portfel-na-blyskavtsi-1-viddil-a3-hk-hk24-411": {"top": [-8.9, 14.7, -5.68], "rot": [["y", 0]]},
-  "beidzh-slaider-v-komplekti-gf-gf25-450": {"top": [8.55, 14.62, -5.42], "rot": [["y", 4]]},
-  "brelok-pidviska-3002-16-k26-3002-16": {"top": [10.05, 14.62, -5.42], "rot": [["y", -4]]},
-  "sumka-dlia-lanchu-2707-3-k26-2707-3": {"at": [10.7, 4.45, -4.2], "rot": [["y", -14]]},
-  "riukzak-kite-education-karkasnyi-555-hk-2-hk26-555s-2": {"at": [8.9, 0.04, -0.9], "rot": [["y", 10]]}
+ "penal-kite-599-shine-k26-599-11": {
+  "at": [
+   -4.7,
+   7.24,
+   -2.3
+  ],
+  "rot": [
+   [
+    "x",
+    -8
+   ],
+   [
+    "y",
+    14
+   ]
+  ]
+ },
+ "ruchka-kulkova-ultron-neo-2kh-synia-ux-150-02": {
+  "at": [
+   -0.95,
+   7.36,
+   -2.75
+  ],
+  "rot": [
+   [
+    "z",
+    30
+   ],
+   [
+    "x",
+    -90
+   ],
+   [
+    "y",
+    -24
+   ]
+  ]
+ },
+ "ruchka-heleva-pyshy-styrai-shift-synia-ag1095-02-a": {
+  "at": [
+   0.55,
+   7.36,
+   -2.9
+  ],
+  "rot": [
+   [
+    "z",
+    30
+   ],
+   [
+    "x",
+    -90
+   ],
+   [
+    "y",
+    -38
+   ]
+  ]
+ },
+ "sterzhen-helevyi-pyshy-styrai-1096-0-5mm-129-mm-synii-agr1096-02-a": {
+  "at": [
+   2.0,
+   7.24,
+   -2.2
+  ],
+  "rot": [
+   [
+    "z",
+    30
+   ],
+   [
+    "x",
+    -90
+   ],
+   [
+    "y",
+    -8
+   ]
+  ]
+ },
+ "nabir-humok-u-plastykovomu-boksi-minies-3-sht-asorti-k24-146": {
+  "at": [
+   2.75,
+   7.24,
+   -4.6
+  ],
+  "rot": [
+   [
+    "y",
+    -14
+   ]
+  ]
+ },
+ "taimer-mekhanichnyi-cute-cats-k24-171-1": {
+  "at": [
+   -3.7,
+   7.24,
+   -5.6
+  ],
+  "rot": [
+   [
+    "y",
+    14
+   ]
+  ]
+ },
+ "nastilnyi-konteiner-dlia-smittia-kruhlyi-chornyi-2131-01-a": {
+  "at": [
+   5.9,
+   7.24,
+   -5.9
+  ],
+  "rot": [
+   [
+    "y",
+    -14
+   ]
+  ]
+ },
+ "flomastery-2549-magic-nabir-10-sht-2549-10": {
+  "at": [
+   4.3,
+   4.64,
+   8.2
+  ],
+  "rot": [
+   [
+    "x",
+    -7
+   ],
+   [
+    "y",
+    6
+   ]
+  ]
+ },
+ "lanchboks-dc-dc25-160": {
+  "at": [
+   -8.4,
+   4.34,
+   7.6
+  ],
+  "rot": [
+   [
+    "x",
+    -90
+   ],
+   [
+    "y",
+    16
+   ]
+  ]
+ },
+ "termokruzhka-510-ml-myatna-k25-458-2": {
+  "at": [
+   -9.8,
+   4.34,
+   6.2
+  ],
+  "rot": [
+   [
+    "y",
+    20
+   ]
+  ]
+ },
+ "pliashechka-dlia-vody-350-ml-hw-hw24-399": {
+  "at": [
+   -8.5,
+   4.34,
+   5.9
+  ],
+  "rot": [
+   [
+    "y",
+    6
+   ]
+  ]
+ },
+ "papka-na-2-kh-kiltsakh-25mm-synia-1207-02-a": {
+  "at": [
+   -5.2,
+   13.02,
+   -7.1
+  ],
+  "rot": [
+   [
+    "x",
+    -9
+   ]
+  ]
+ },
+ "papka-shvydkozshyvach-a4-zelena-1304-05-a": {
+  "at": [
+   -2.55,
+   13.02,
+   -7.1
+  ],
+  "rot": [
+   [
+    "x",
+    -9
+   ]
+  ]
+ },
+ "dysplei-knyha-a4-20-failiv-bc-bc25-249": {
+  "at": [
+   0.0,
+   13.02,
+   -7.1
+  ],
+  "rot": [
+   [
+    "x",
+    -9
+   ]
+  ]
+ },
+ "portfel-na-blyskavtsi-1-viddil-a3-hk-hk24-411": {
+  "top": [
+   -12.2,
+   13.3,
+   -7.55
+  ],
+  "rot": [
+   [
+    "y",
+    0
+   ]
+  ]
+ },
+ "beidzh-slaider-v-komplekti-gf-gf25-450": {
+  "top": [
+   -9.05,
+   13.3,
+   -7.45
+  ],
+  "rot": [
+   [
+    "y",
+    4
+   ]
+  ]
+ },
+ "brelok-pidviska-3002-16-k26-3002-16": {
+  "top": [
+   -8.0,
+   13.3,
+   -7.45
+  ],
+  "rot": [
+   [
+    "y",
+    -4
+   ]
+  ]
+ },
+ "sumka-dlia-lanchu-2707-3-k26-2707-3": {
+  "at": [
+   -6.3,
+   0.02,
+   0.4
+  ],
+  "rot": [
+   [
+    "y",
+    12
+   ]
+  ]
+ },
+ "riukzak-kite-education-karkasnyi-555-hk-2-hk26-555s-2": {
+  "at": [
+   -10.2,
+   4.5,
+   0.6
+  ],
+  "rot": [
+   [
+    "y",
+    14
+   ]
+  ]
+ },
+ "soon:zoshyt_kosa": {
+  "at": [
+   -0.3,
+   7.2,
+   -2.9
+  ],
+  "ry": 5
+ },
+ "soon:zoshyt_klityn": {
+  "at": [
+   3.75,
+   7.2,
+   -2.9
+  ],
+  "ry": -9
+ },
+ "soon:obkladynky": {
+  "at": [
+   5.95,
+   7.2,
+   -3.0
+  ],
+  "ry": 6
+ },
+ "soon:olivets": {
+  "at": [
+   -2.65,
+   7.2,
+   -2.6
+  ],
+  "ry": 14
+ },
+ "soon:tochylka": {
+  "at": [
+   1.9,
+   7.2,
+   -4.75
+  ],
+  "ry": 28
+ },
+ "soon:liniyka": {
+  "at": [
+   -0.6,
+   7.2,
+   -4.55
+  ],
+  "ry": 4
+ },
+ "soon:papka_zoshyty": {
+  "at": [
+   2.55,
+   12.98,
+   -7.2
+  ],
+  "rx": -8
+ },
+ "soon:papka_pratsia": {
+  "at": [
+   5.3,
+   12.98,
+   -7.3
+  ],
+  "rx": -4
+ },
+ "soon:papir": {
+  "at": [
+   -3.0,
+   17.78,
+   -7.35
+  ],
+  "rx": -8
+ },
+ "soon:karton_bilyi": {
+  "at": [
+   0.0,
+   17.78,
+   -7.35
+  ],
+  "rx": -8
+ },
+ "soon:karton_kolir": {
+  "at": [
+   2.6,
+   17.78,
+   -7.35
+  ],
+  "rx": -8
+ },
+ "soon:album": {
+  "at": [
+   2.3,
+   4.6,
+   11.9
+  ],
+  "ry": 6
+ },
+ "soon:olivtsi": {
+  "at": [
+   2.6,
+   4.6,
+   8.3
+  ],
+  "ry": 8,
+  "rx": -8
+ },
+ "soon:farby": {
+  "at": [
+   5.0,
+   4.6,
+   10.1
+  ],
+  "ry": -5
+ },
+ "soon:neprolyvaika": {
+  "at": [
+   6.3,
+   4.6,
+   8.5
+  ],
+  "ry": 0
+ },
+ "soon:penzlyky": {
+  "at": [
+   7.3,
+   4.6,
+   10.2
+  ],
+  "ry": -14
+ },
+ "soon:klei": {
+  "at": [
+   0.9,
+   4.6,
+   9.3
+  ],
+  "ry": 0
+ },
+ "soon:nozhytsi": {
+  "at": [
+   0.1,
+   4.6,
+   11.4
+  ],
+  "ry": 30
+ },
+ "soon:doshka": {
+  "at": [
+   5.6,
+   4.6,
+   12.6
+  ],
+  "ry": 4
+ },
+ "soon:plastylin": {
+  "at": [
+   8.35,
+   4.6,
+   12.4
+  ],
+  "ry": -12
+ }
 }

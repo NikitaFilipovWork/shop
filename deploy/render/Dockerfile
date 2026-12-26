@@ -7,7 +7,7 @@ RUN npm ci
 COPY frontend/ .
 # Напис «Тестова версія» на кожній сторінці.
 ENV VITE_DEMO=1
-RUN npm run build
+RUN npm run build && find dist/assets -name '*.glb' -size +1000k -exec gzip -9 -k {} \;
 
 FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends nginx-light && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default

@@ -1,39 +1,73 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApi, type ProductListItem, type ProductPage } from '../../api'
+import { useApi, useCategories, type Category, type ProductListItem, type ProductPage } from '../../api'
 import { LoadError } from '../../components/LoadError'
 import { Price } from '../../components/Price'
 import { CardBuy, ProductGrid } from '../../components/ProductCard'
 import { StockLabel } from '../../components/StockLabel'
-import { formatPrice } from '../../lib/format'
+import { formatPrice, pluralUk } from '../../lib/format'
 import { slowNetwork } from '../../lib/network'
 import { useTitle } from '../../lib/useTitle'
 import { demoModel } from '../models'
+import posterTall from './poster-tall.webp'
 import poster from './poster.webp'
 import './room.css'
 import type { RoomScene } from './roomScene'
+import { allOf, sectionFor, SOON } from './things'
 import { ZONES } from './view'
 
 const TURN = Math.PI / 12
 const LET_GO = 90 // стільки пікселів прокрутки — і річ повертається на місце
-const ORDER = ZONES.flatMap((z) => z.goods)
+const ORDER = ZONES.flatMap((z) => z.things)
+const SPOTS = Object.fromEntries(ZONES.flatMap((z, i) => (z.spot ? [[`zone-${i}`, z.spot]] : [])))
 
-function Held({ p, onClose, onNext }: { p: ProductListItem; onClose: () => void; onNext: (step: number) => void }) {
+/** Кадр кімнати, поки вантажиться справжня: для телефона — високий. */
+const Poster = () => (
+  <picture>
+    <source media="(max-aspect-ratio: 3/4)" srcSet={posterTall} />
+    <img className="room__poster" src={poster} alt="" />
+  </picture>
+)
+
+/** Перехід до всіх таких товарів: «Усі рюкзаки, 7 товарів від 2 100 ₴». */
+function AllLikeThis({ section }: { section: Category }) {
+  const { data } = useApi<ProductPage>(`/api/products?category=${section.slug}&sort=price_asc&page_size=1`)
+  const cheapest = data?.items[0]
+  return (
+    <Link to={`/catalog/${section.slug}`} className="room__all">
+      <strong>{allOf(section.name)}</strong>
+      {data && cheapest && (
+        <span>
+          {data.total} {pluralUk(data.total, ['товар', 'товари', 'товарів'])} від {formatPrice(cheapest.price)}
+        </span>
+      )}
+    </Link>
+  )
+}
+
+function Held({ name, p, onClose, onNext }: { name: string; p?: ProductListItem; onClose: () => void; onNext: (step: number) => void }) {
   const close = useRef<HTMLButtonElement>(null)
-  useEffect(() => close.current?.focus({ preventScroll: true }), [p.slug])
-  const url = `/product/${p.slug}`
+  useEffect(() => close.current?.focus({ preventScroll: true }), [name])
+  const { data: categories } = useCategories()
+  const section = p ? categories?.find((c) => c.slug === p.category_slug) : sectionFor(SOON[name], categories)
+  const url = `/product/${p?.slug}`
   return (
     <>
       <button ref={close} type="button" className="room__close" aria-label="Покласти на місце" onClick={onClose}>
         ×
       </button>
-      <h2>{p.name}</h2>
-      <Price price={p.price} oldPrice={p.old_price} from={p.price_from} large />
-      <StockLabel stock={p.stock} />
-      <CardBuy p={p} url={url} wide />
-      <Link to={url} className="room__more">
-        Усе про товар
-      </Link>
+      <h2>{p?.name ?? SOON[name].title}</h2>
+      {p && (
+        <>
+          <Price price={p.price} oldPrice={p.old_price} from={p.price_from} large />
+          <StockLabel stock={p.stock} />
+          <CardBuy p={p} url={url} wide />
+          <Link to={url} className="room__more">
+            Усе про товар
+          </Link>
+        </>
+      )}
+      {section ? <AllLikeThis key={section.slug} section={section} /> : !p && categories && <p className="room__soon">Скоро в продажу</p>}
       <div className="room__steps">
         <button type="button" onClick={() => onNext(-1)}>
           Попередня річ
@@ -58,7 +92,9 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
   const [loaded, setLoaded] = useState(0)
   const [stop, setStop] = useState(0)
   const [held, setHeld] = useState<string | null>(null)
+  const [can, setCan] = useState({ in: true, out: false, near: false })
   const heldNow = useRef(held)
+  const walkTo = useRef<(i: number) => void>(() => undefined)
 
   const take = useCallback((slug: string | null) => {
     heldNow.current = slug
@@ -73,10 +109,14 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
       const { openRoom } = await import('./roomScene')
       if (closed || !host.current) return
       const opened = await openRoom(host.current, {
-        slugs: [...goods.keys()],
+        things: ORDER.filter((name) => goods.has(name) || SOON[name]),
         tags: tags.current,
+        spots: SPOTS,
         onProgress: (part) => !closed && setLoaded(part),
         onPick: take,
+        onZoom: (now) => !closed && setCan(now),
+        onOut: () => walkTo.current(0),
+        onLost: () => !closed && onFail(),
         fullModel: demoModel,
       })
       if (closed) return opened.dispose()
@@ -122,6 +162,9 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
     lastHeld.current = held
   }, [held])
 
+  // З'явилися інші ярлички — сцена має поставити їх на місця.
+  useEffect(() => scene.current?.goTo(progress.current), [ready, stop, held])
+
   useEffect(() => {
     onStop(stop)
     const menu = stops.current
@@ -129,29 +172,33 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
     if (menu && now) menu.scrollLeft = now.offsetLeft - (menu.clientWidth - now.offsetWidth) / 2
   }, [stop, onStop])
 
-  const walk = (i: number) => {
+  const walk = useCallback((i: number) => {
     take(null)
     const el = track.current
     if (!el) return
     const top = window.scrollY + el.getBoundingClientRect().top + ((el.offsetHeight - innerHeight) * i) / (ZONES.length - 1)
     window.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }
+  }, [take])
+  useEffect(() => {
+    walkTo.current = walk
+  }, [walk])
   const step = (by: number) => {
-    const list = ORDER.filter((s) => goods.has(s))
+    const list = ORDER.filter((name) => goods.has(name) || SOON[name])
     take(list[(list.indexOf(held!) + by + list.length) % list.length])
   }
   // На вікні, а не на картці: після «Купити» кнопка зникає, і фокус лишається ніде.
   useEffect(() => {
-    if (!held) return
     const act: Record<string, () => void> = {
-      Escape: () => take(null),
+      '+': () => scene.current?.zoom(1),
+      '=': () => scene.current?.zoom(1),
+      '-': () => scene.current?.zoom(-1),
       ArrowRight: () => scene.current?.turn(TURN, 0),
       ArrowLeft: () => scene.current?.turn(-TURN, 0),
-      ArrowUp: () => scene.current?.turn(0, -TURN),
-      ArrowDown: () => scene.current?.turn(0, TURN),
     }
+    // Без речі в руках стрілки вгору й униз гортають сторінку, як завжди.
+    if (held) Object.assign(act, { Escape: () => take(null), ArrowUp: () => scene.current?.turn(0, -TURN), ArrowDown: () => scene.current?.turn(0, TURN) })
     const press = (e: KeyboardEvent) => {
-      if (!act[e.key] || (e.target as Element).closest?.('input, select, textarea')) return
+      if (!act[e.key] || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('input, select, textarea')) return
       e.preventDefault()
       act[e.key]()
     }
@@ -160,10 +207,15 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
   }, [held, take])
 
   const item = held ? goods.get(held) : undefined
+  const title = item?.name ?? (held ? SOON[held].title : '')
+  const tag = (name: string) => (el: HTMLElement | null) => {
+    if (el) tags.current.set(name, el)
+    else tags.current.delete(name)
+  }
   return (
     <div ref={track} className="room__track" style={{ height: `${ZONES.length * 100}svh` }}>
-      <div className={`room__stage${ready ? ' is-ready' : ''}${item ? ' is-held' : ''}`}>
-        <img className="room__poster" src={poster} alt="" />
+      <div className={`room__stage${ready ? ' is-ready' : ''}${held ? ' is-held' : ''}`}>
+        <Poster />
         <div ref={host} className="room__view" />
         {!ready && (
           <div className="room__loading" role="status">
@@ -172,27 +224,32 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
           </div>
         )}
         <div className="room__tags">
+          {ZONES.map((z, i) => {
+            if (!z.spot) return null
+            const on = ready && stop === 0 && !held && !can.near
+            return (
+              <button key={z.title} type="button" ref={tag(`zone-${i}`)} className={`room__tag room__tag--spot${on ? ' is-on' : ''}`} style={on ? undefined : { visibility: 'hidden' }} aria-label={`Підійти: ${z.title}`} onClick={() => walk(i)}>
+                <span>{z.title}</span>
+              </button>
+            )
+          })}
           {ZONES.map((z, i) =>
-            z.goods.map((slug) => {
-              const p = goods.get(slug)
-              const on = ready && i === stop && !item
+            z.things.map((name) => {
+              const p = goods.get(name)
+              const on = ready && i === stop && !held
+              if (!p && !SOON[name]) return null
               return (
-                p && (
-                  <button
-                    key={slug}
-                    type="button"
-                    ref={(el) => {
-                      if (el) tags.current.set(slug, el)
-                      else tags.current.delete(slug)
-                    }}
-                    className={`room__tag${on ? ' is-on' : ''}`}
-                    style={on ? undefined : { visibility: 'hidden' }}
-                    aria-label={`Роздивитися: ${p.name}, ${formatPrice(p.price)}`}
-                    onClick={() => take(slug)}
-                  >
-                    <span>{formatPrice(p.price)}</span>
-                  </button>
-                )
+                <button
+                  key={name}
+                  type="button"
+                  ref={tag(name)}
+                  className={`room__tag${p ? '' : ' room__tag--soon'}${on ? ' is-on' : ''}`}
+                  style={on ? undefined : { visibility: 'hidden' }}
+                  aria-label={`Роздивитися: ${p ? `${p.name}, ${formatPrice(p.price)}` : `${SOON[name].title}, скоро в продажу`}`}
+                  onClick={() => take(name)}
+                >
+                  <span>{p ? formatPrice(p.price) : 'Скоро'}</span>
+                </button>
               )
             }),
           )}
@@ -204,9 +261,17 @@ function Room({ goods, onFail, onStop }: { goods: Map<string, ProductListItem>; 
             </button>
           ))}
         </nav>
-        {item && (
-          <div className="room__card" role="dialog" aria-label={item.name}>
-            <Held p={item} onClose={() => take(null)} onNext={step} />
+        <div className="room__zoom">
+          <button type="button" aria-label="Наблизити" disabled={!can.in} onClick={() => scene.current?.zoom(1)}>
+            +
+          </button>
+          <button type="button" aria-label="Віддалити" disabled={!can.out} onClick={() => scene.current?.zoom(-1)}>
+            −
+          </button>
+        </div>
+        {held && (
+          <div className="room__card" role="dialog" aria-label={title}>
+            <Held name={held} p={item} onClose={() => take(null)} onNext={step} />
           </div>
         )}
       </div>
@@ -235,7 +300,7 @@ export default function RoomPage() {
       <div className="room__head">
         <div className="room__title">
           <h1>Кімната школяра</h1>
-          {!list && <p>Гортайте й торкайтеся речей</p>}
+          {!list && <p>Гортайте, наближайте й торкайтеся речей</p>}
         </div>
         <button type="button" className="room__switch" aria-label={list ? 'Показати кімнату' : 'Показати списком'} onClick={() => (setFailed(false), setList(!list))}>
           <span className="room__long">Показати </span>
@@ -248,13 +313,21 @@ export default function RoomPage() {
         <>
           {failed && <p role="status">Не вдалося показати кімнату на цьому пристрої, тому тут список речей.</p>}
           {data ? <ProductGrid items={[...goods.values()]} /> : <p className="muted">Завантаження…</p>}
+          <section className="room__later" aria-labelledby="room-later">
+            <h2 id="room-later">Скоро в продажу</h2>
+            <ul>
+              {Object.entries(SOON).map(([name, soon]) => (
+                <li key={name}>{soon.title}</li>
+              ))}
+            </ul>
+          </section>
         </>
       ) : data ? (
         <Room goods={goods} onFail={fail} onStop={setStop} />
       ) : (
         <div className="room__track">
           <div className="room__stage">
-            <img className="room__poster" src={poster} alt="" />
+            <Poster />
           </div>
         </div>
       )}

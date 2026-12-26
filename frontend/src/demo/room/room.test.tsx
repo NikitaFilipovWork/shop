@@ -1,14 +1,20 @@
+/// <reference types="node" />
 /** Кімната школяра: камера їде за прокруткою, кожну річ можна взяти, роздивитися й купити. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { backpack, installFakeApi } from '../../test/fakeApi'
+import { backpack, categories, installFakeApi } from '../../test/fakeApi'
 import { renderApp } from '../../test/render'
 import { demoModel } from '../models'
+import { spread } from './labels'
+import room from './room.json'
+import { SOON } from './things'
 import { cameraAt, ZONES } from './view'
-import places from './places.json'
 
-const scene = vi.hoisted(() => ({ goTo: vi.fn(), focus: vi.fn(), turn: vi.fn(), dispose: vi.fn() }))
+const scene = vi.hoisted(() => ({ goTo: vi.fn(), focus: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() }))
 const openRoom = vi.hoisted(() => vi.fn())
 vi.mock('./roomScene', () => ({ openRoom }))
 
@@ -21,11 +27,16 @@ const items = [
   { ...backpack, id: 3, slug: LUNCH, name: 'Ланчбокс DC', price: 185, old_price: null, stock: 22, colors: [], variant_id: 73 },
   { ...backpack, id: 4, slug: 'ne-v-kimnati', name: 'Не в кімнаті' },
 ]
-type Options = { onPick: (slug: string) => void; onProgress: (part: number) => void }
+type Options = { onPick: (slug: string) => void; onProgress: (part: number) => void; onZoom: (zoom: { in: boolean; out: boolean; near: boolean }) => void; onLost: () => void }
 const options = () => openRoom.mock.lastCall![1] as Options
 
-const open = async () => {
-  installFakeApi((u) => (u.pathname === '/api/products' && u.searchParams.get('page_size') === '60' ? { body: { items, total: 4, page: 1, page_size: 60 } } : undefined))
+const open = async (sections = categories) => {
+  installFakeApi((u) => {
+    if (u.pathname === '/api/categories') return { body: sections }
+    if (u.pathname !== '/api/products') return undefined
+    if (u.searchParams.get('page_size') === '60') return { body: { items, total: 4, page: 1, page_size: 60 } }
+    return { body: { items: [{ ...backpack, price: 2100 }], total: 7, page: 1, page_size: 1 } } // найдешевший у розділі
+  })
   const view = renderApp('/kimnata')
   await screen.findByRole('heading', { level: 1, name: 'Кімната школяра' }, { timeout: 5000 })
   return view
@@ -52,21 +63,73 @@ describe('камера', () => {
     expect(at(99)).toEqual(at(ZONES.length - 1))
   })
 
-  it('на вузькому екрані відходить далі або бере менший шматок — потрібне завжди вміщується', () => {
+  /** Де точка кімнати опиниться на екрані: від −1 до 1 — у кадрі. */
+  const onScreen = ([x, y, z]: number[], i: number, aspect: number) => {
+    const c = cameraAt(i, aspect)
+    const camera = new PerspectiveCamera(c.fov, aspect, 0.5, 200)
+    const [yaw, pitch] = [MathUtils.degToRad(c.yaw), MathUtils.degToRad(c.pitch)]
+    const target = new Vector3().fromArray(c.target)
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(c.distance).add(target)
+    camera.lookAt(target)
+    camera.updateMatrixWorld()
+    return new Vector3(x, y, z).project(camera)
+  }
+
+  it('перший кадр показує всю кімнату на будь-якому екрані: телефон, планшет, ноутбук, великий екран', () => {
+    for (const aspect of [360 / 740, 390 / 844, 768 / 1024, 1024 / 768, 1440 / 810, 2560 / 1080]) {
+      for (const at of Object.values(room.things)) {
+        const p = onScreen(at, 0, aspect)
+        expect(Math.abs(p.x)).toBeLessThan(0.97)
+        expect(Math.abs(p.y)).toBeLessThan(0.9)
+      }
+    }
+  })
+
+  it('біля зупинки в кадрі всі її речі', () => {
     ZONES.forEach((z, i) => {
-      for (const aspect of [0.5, 0.75, 1, 1.4, 2.4]) {
-        const { distance } = cameraAt(i, aspect)
-        const h = 2 * distance * Math.tan(Math.PI / 12)
-        expect(h * aspect).toBeGreaterThanOrEqual(Math.min(z.fit[0], z.narrow[0]) - 0.01)
-        expect(h).toBeGreaterThanOrEqual(Math.min(z.fit[1], z.narrow[1]) - 0.01)
+      for (const aspect of [390 / 844, 768 / 1024, 1440 / 810]) {
+        for (const name of z.things) {
+          const p = onScreen((room.things as Record<string, number[]>)[name], i, aspect)
+          expect([name, aspect, Math.max(Math.abs(p.x), Math.abs(p.y)) < 1]).toEqual([name, aspect, true])
+        }
       }
     })
   })
 
-  it('кожна річ у кімнаті має місце, зупинку й модель', () => {
-    const inZones = ZONES.flatMap((z) => z.goods)
-    expect([...inZones].sort()).toEqual(Object.keys(places).sort())
-    for (const slug of inZones) expect(demoModel(slug)).toBeTruthy()
+  it('кожна річ є в обох файлах кімнати під своїм іменем, інакше її не взяти в руки', () => {
+    for (const file of ['room-hi.glb', 'room-lo.glb']) {
+      const glb = readFileSync(join(process.cwd(), 'src/demo/room', file))
+      const { nodes } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))) as { nodes: { name?: string }[] }
+      const names = new Set(nodes.map((n) => n.name))
+      expect(ZONES.flatMap((z) => z.things).filter((name) => !names.has(name)), file).toEqual([])
+    }
+  })
+
+  it('кожна річ у кімнаті має зупинку; товар — модель, силует — назву', () => {
+    const inZones = ZONES.flatMap((z) => z.things)
+    expect([...inZones].sort()).toEqual(Object.keys(room.things).sort())
+    for (const name of inZones) expect(demoModel(name) ?? SOON[name]?.title).toBeTruthy()
+    expect(Object.keys(SOON).filter((name) => !inZones.includes(name))).toEqual([])
+  })
+})
+
+describe('ярлички', () => {
+  it('не закривають один одного, навіть коли речі лежать впритул', () => {
+    const labels = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 100 + i * 14, y: 200 + (i % 3) * 6, w: 60, h: 28 }))
+    const placed = spread(labels, 390)
+    placed.forEach((a, i) =>
+      placed.slice(i + 1).forEach((b, k) => {
+        const other = labels[i + 1 + k]
+        expect(Math.abs(a.x - b.x) >= (labels[i].w + other.w) / 2 || Math.abs(a.y - b.y) >= 28).toBe(true)
+      }),
+    )
+  })
+
+  it('не вилазять за край екрана, а нитка лишається на речі', () => {
+    const [p] = spread([{ x: 5, y: 100, w: 60, h: 28 }], 390)
+    expect(p.x - 30).toBeGreaterThanOrEqual(0)
+    expect(p.x + p.shift).toBe(5)
+    expect(p.y + p.thread).toBe(100)
   })
 })
 
@@ -78,6 +141,11 @@ describe('сторінка кімнати', () => {
     vi.stubEnv('VITE_DEMO', '')
     renderApp('/kimnata')
     expect(await screen.findByRole('heading', { level: 1, name: /не знайдено/i })).toBeInTheDocument()
+  })
+
+  it('поки кімната відчиняється, на телефоні видно свою заставку, а не обрізану широку', async () => {
+    const { container } = await open()
+    expect(container.querySelector('picture source')).toHaveAttribute('media', '(max-aspect-ratio: 3/4)')
   })
 
   it('цінники видно біля тієї зупинки, де стоїть камера', async () => {
@@ -116,6 +184,62 @@ describe('сторінка кімнати', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(scene.focus).toHaveBeenLastCalledWith(null)
+  })
+
+  it('від речі можна перейти до всіх таких товарів', async () => {
+    await open()
+    await waitFor(() => expect(openRoom).toHaveBeenCalled())
+    act(() => options().onPick(BAG))
+    const card = await screen.findByRole('dialog', { name: 'Рюкзак HK' })
+    const all = await within(card).findByRole('link', { name: /Усі рюкзаки/ })
+    expect(all).toHaveAttribute('href', '/catalog/riukzaky')
+    await waitFor(() => expect(all).toHaveTextContent(/7 товарів від 2.100/))
+  })
+
+  it('чого ще немає в магазині, те лежить силуетом «Скоро в продажу»', async () => {
+    await open()
+    await waitFor(() => expect(openRoom).toHaveBeenCalled())
+    act(() => options().onPick('farby'))
+    const card = await screen.findByRole('dialog', { name: 'Акварельні фарби' })
+    expect(scene.focus).toHaveBeenLastCalledWith('farby')
+    expect(within(card).getByText('Скоро в продажу')).toBeInTheDocument()
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: /Купити/ })).not.toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: 'Наступна річ' }))
+    expect(screen.queryByRole('dialog', { name: 'Акварельні фарби' })).not.toBeInTheDocument()
+  })
+
+  it('з\'явився розділ у магазині — силует сам веде до нього', async () => {
+    await open([...categories, { id: 99, name: 'Фарби', slug: 'farby', parent_id: null }])
+    await waitFor(() => expect(openRoom).toHaveBeenCalled())
+    act(() => options().onPick('farby'))
+    const card = await screen.findByRole('dialog', { name: 'Акварельні фарби' })
+    expect(await within(card).findByRole('link', { name: /Усі фарби/ })).toHaveAttribute('href', '/catalog/farby')
+    expect(within(card).queryByText('Скоро в продажу')).not.toBeInTheDocument()
+  })
+
+  it('кімнату можна наблизити й віддалити кнопками та клавішами', async () => {
+    await open()
+    await waitFor(() => expect(openRoom).toHaveBeenCalled())
+    const less = screen.getByRole('button', { name: 'Віддалити' })
+    expect(less).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Наблизити' }))
+    expect(scene.zoom).toHaveBeenLastCalledWith(1)
+    expect(screen.getByRole('button', { name: 'Підійти: Письмо' })).toBeInTheDocument()
+    act(() => options().onZoom({ in: true, out: true, near: true }))
+    expect(less).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Підійти: Письмо' })).not.toBeInTheDocument() // зблизька назви місць заважають
+    await userEvent.click(less)
+    expect(scene.zoom).toHaveBeenLastCalledWith(-1)
+    await userEvent.keyboard('+')
+    expect(scene.zoom).toHaveBeenLastCalledWith(1)
+  })
+
+  it('пристрій забрав пам\'ять у 3D — показуємо список', async () => {
+    await open()
+    await waitFor(() => expect(openRoom).toHaveBeenCalled())
+    act(() => options().onLost())
+    expect(await screen.findByRole('link', { name: 'Пенал Shine' })).toBeInTheDocument()
   })
 
   it('чого немає в наявності, те можна роздивитися, але не купити', async () => {

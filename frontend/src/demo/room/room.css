@@ -117,7 +117,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  transform: translate(-50%, calc(-100% - 12px));
+  transform: translate(-50%, -100%);
   padding: 5px 10px;
   border: 0;
   border-radius: 6px;
@@ -138,9 +138,9 @@
 .room__tag::before {
   content: '';
   position: absolute;
-  left: calc(50% - 1px);
+  left: calc(50% + var(--shift, 0px) - 1px);
   top: 100%;
-  height: 14px;
+  height: var(--thread, 12px);
   width: 1.5px;
   background: var(--deep);
 }
@@ -150,6 +150,21 @@
   position: absolute;
   inset: -7px -4px;
 }
+/* Те, чого ще немає в продажу, говорить тихіше. */
+.room__tag--soon {
+  padding: 3px 8px;
+  background: #dfe5fb;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+.room__tag--soon::before {
+  background: #7f8fd0;
+}
+.room__tag--spot {
+  padding: 7px 14px;
+  border-radius: 10px;
+}
 .room__tag:hover {
   background: var(--deep);
   color: #fff;
@@ -157,6 +172,33 @@
 .room__tag:focus-visible {
   outline: 3px solid var(--deep);
   outline-offset: 2px;
+}
+
+.room__zoom {
+  position: absolute;
+  right: clamp(12px, 3vw, 40px);
+  bottom: calc(20px + var(--cut, 0px));
+  display: grid;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.97);
+}
+.room__zoom button {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--deep);
+  font: 400 26px/1 var(--font, inherit);
+  cursor: pointer;
+}
+.room__zoom button:hover {
+  background: #eef1fb;
+}
+.room__zoom button:disabled {
+  background: none;
+  color: #a9b0cf;
+  cursor: default;
 }
 
 .room__stops {
@@ -232,6 +274,43 @@
   justify-self: start;
   padding: 6px 0;
 }
+.room__all {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #e6ebfc;
+  color: var(--deep);
+  text-decoration: none;
+}
+.room__all:hover {
+  background: #d6defa;
+}
+.room__soon {
+  justify-self: start;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #dfe5fb;
+  color: var(--deep);
+  font-weight: 700;
+}
+.room__later {
+  display: grid;
+  gap: 12px;
+}
+.room__later ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.room__later li {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #e6ebfc;
+  color: var(--deep);
+}
 .room__steps {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -251,6 +330,22 @@
     border-radius: 0;
     width: auto;
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  }
+  .room__zoom {
+    top: 76px;
+    bottom: auto;
+  }
+  .room__tag {
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+  .room__tag--soon {
+    padding: 2px 7px;
+    font-size: 12px;
+  }
+  .room__tag--spot {
+    padding: 6px 11px;
+    font-size: 15px;
   }
   .room__card {
     left: 0;
