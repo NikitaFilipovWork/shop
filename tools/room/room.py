@@ -141,7 +141,7 @@ soft(LINR, 0, (2.3, 1.1, 2.0), 14, .5, .1, 9, PL(cx(0), 2.5, SZ + .2, 14, 12)); 
 def folded(x, y, ms, w=2.7, d=2.5):                                     # складені пледи: згин до глядача
     for i, (m, h) in enumerate(ms):
         for k in range(2):
-            q, r, a_ = .03 * math.sin(3 * i + k), h * .25, np.linspace(-math.pi / 2, math.pi * 1.5, 21); zc = d / 2 - .06 * i - r; R_ = [((zc if math.cos(a) > -1e-6 and a < math.pi / 2 + 1e-6 else -zc) + r * math.cos(a), y + r + 2 * r * k + r * math.sin(a)) for a in a_]; R_.append(R_[0])
+            q, r, a_ = .03 * math.sin(3 * i + k), h * .25, np.linspace(-math.pi / 2, math.pi * 1.5, 21); zc = d / 2 - .06 * i - r; R_ = [((zc if math.cos(a) > -1e-6 and a < math.pi / 2 + 1e-6 else -zc) + r * math.cos(a), y + r + 2 * r * k + r * math.sin(a)) for a in a_]; R_.append(R_[0]); R_.reverse()   # лицем назовні, інакше світло на плед не ляже
             sheet(m, [[(x + q + t * (w - .1 * i) / 2, yy, SZ + .25 + zz) for zz, yy in R_] for t in np.linspace(-1, 1, 14)])
             for s in (-1, 1): box(m, (x + q + s * ((w - .1 * i) / 2 - .02), y + r + 2 * r * k, SZ + .25), (.05, 1.96 * r, 2 * zc), .02)
         y += h
